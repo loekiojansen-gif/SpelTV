@@ -241,23 +241,6 @@ export function saveGameState(state: GameState): void {
   }
 }
 
-export function clearGameProgress(prevState: GameState): GameState {
-  const reset: GameState = {
-    ...prevState,
-    view: 'home',
-    isGameActive: false,
-    isGameFinished: false,
-    isPermanentlyFinished: false,
-    teams: [],
-    currentRoundNumber: 1,
-    rounds: [],
-    startedAt: undefined,
-    finishedAt: undefined,
-  };
-  saveGameState(reset);
-  return reset;
-}
-
 // -------------------------------------------------------------
 // Templates Management
 // -------------------------------------------------------------
@@ -383,6 +366,7 @@ export function saveRememberedPlayers(names: string[]): void {
       if (trimmed) set.add(trimmed);
     });
     localStorage.setItem(STORAGE_KEY_REMEMBERED_PLAYERS, JSON.stringify(Array.from(set)));
+    window.dispatchEvent(new CustomEvent('party_channels_remembered_updated'));
   } catch (err) {
     console.error('Fout bij het opslaan van onthouden spelers:', err);
   }
@@ -489,6 +473,7 @@ export function saveMiiAvatars(avatars: MiiAvatar[]): void {
     localStorage.setItem(STORAGE_KEY_MII_AVATARS, JSON.stringify(avatars));
     // Also sync names to remembered players
     saveRememberedPlayers(avatars.map(a => a.name));
+    window.dispatchEvent(new CustomEvent('party_channels_avatars_updated'));
   } catch (err) {
     console.error('Fout bij het opslaan van Mii avatars:', err);
   }

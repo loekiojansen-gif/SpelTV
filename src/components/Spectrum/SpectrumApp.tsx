@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
 import {
   ArrowLeft,
@@ -15,6 +15,7 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  Shuffle,
   Trash2,
   Trophy,
   Users,
@@ -28,9 +29,9 @@ import {
   useSharedPlayers,
   vibrate,
 } from '../Shared/hooks';
-import { PlayerBadge, useAvatarLookup } from '../Shared/PlayerRoster';
+import { PlayerBadge, PlayerRoster, useAvatarLookup } from '../Shared/PlayerRoster';
+import { AssignableTeam, TeamAssigner } from '../Shared/TeamAssigner';
 import { ResetConfirmModal } from '../Shared/ResetConfirmModal';
-import { PlayerPickerDropdown } from '../MiiMaker/PlayerPickerDropdown';
 import { SPECTRUM_PAIRS, SpectrumPair } from './spectrumData';
 import { SpectrumGauge, calculateSpectrumScore } from './SpectrumGauge';
 
@@ -63,11 +64,14 @@ const TARGET_SCORE_OPTIONS = [8, 10, 12, 15] as const;
 const ROUND_COUNT_OPTIONS = [6, 8, 10, 12, 0] as const; // 0 = Onbeperkt tot doelscore
 
 export function SpectrumApp() {
-  const [sharedPlayers] = useSharedPlayers();
+  const [sharedPlayers, setSharedPlayers] = useSharedPlayers();
   const getAvatar = useAvatarLookup(sharedPlayers.join('|'));
 
   const [phase, setPhase] = useState<Phase>('setup');
   const [mode, setMode] = useState<GameMode>('teams');
+  const [setupTab, setSetupTab] = useState<'players' | 'teams'>(() =>
+    sharedPlayers.length >= 2 ? 'teams' : 'players'
+  );
 
   const [teams, setTeams] = useState<[TeamConfig, TeamConfig]>(() => {
     const half = Math.ceil(sharedPlayers.length / 2);
@@ -87,7 +91,20 @@ export function SpectrumApp() {
     ];
   });
 
-  const [newInputs, setNewInputs] = useState<[string, string]>(['', '']);
+  useEffect(() => {
+    if (phase !== 'setup') return;
+    const allowed = new Set(sharedPlayers.map(p => p.trim().toLowerCase()));
+    setTeams(prev => {
+      const p0 = prev[0].players.filter(p => allowed.has(p.trim().toLowerCase()));
+      const p1 = prev[1].players.filter(p => allowed.has(p.trim().toLowerCase()));
+      if (p0.length === prev[0].players.length && p1.length === prev[1].players.length) return prev;
+      return [
+        { ...prev[0], players: p0 },
+        { ...prev[1], players: p1 },
+      ];
+    });
+  }, [phase, sharedPlayers]);
+
   const [targetScore, setTargetScore] = useState<number>(10);
   const [maxRounds, setMaxRounds] = useState<number>(10);
   const [opponentBonusEnabled, setOpponentBonusEnabled] = useState<boolean>(true);
@@ -141,36 +158,47 @@ export function SpectrumApp() {
   const otherTeam = teams[otherTeamIndex];
 
   const currentHintgiver = useMemo(() => {
-    const roster = activeTeam.players;
+    const roster = mode === 'coop' ? sharedPlayers : activeTeam.players;
     if (roster.length === 0) return null;
     const idx = teamHintIndices[mode === 'coop' ? 0 : activeTeamIndex] % roster.length;
     return roster[idx];
-  }, [activeTeam.players, activeTeamIndex, mode, teamHintIndices]);
+  }, [activeTeam.players, activeTeamIndex, mode, sharedPlayers, teamHintIndices]);
 
-  const addPlayerToTeam = (teamIdx: 0 | 1, rawName: string) => {
-    const clean = rawName.trim().slice(0, 18);
-    if (!clean) return;
-    setTeams(prev => {
-      const target = prev[teamIdx];
-      if (target.players.some(p => p.toLowerCase() === clean.toLowerCase())) {
-        sounds.playTick(300);
-        return prev;
-      }
-      const next: [TeamConfig, TeamConfig] = [...prev] as [TeamConfig, TeamConfig];
-      next[teamIdx] = { ...target, players: [...target.players, clean] };
-      sounds.playTick(800);
-      return next;
-    });
+  const assignableTeams: AssignableTeam[] = [
+    {
+      id: 'red',
+      name: teams[0].name,
+      color: '#f43f5e',
+      players: teams[0].players,
+    },
+    {
+      id: 'blue',
+      name: teams[1].name,
+      color: '#0ea5e9',
+      players: teams[1].players,
+    },
+  ];
+
+  const handleAssignTeamsChange = (updated: AssignableTeam[]) => {
+    setTeams(prev => [
+      {
+        ...prev[0],
+        name: updated[0]?.name ?? prev[0].name,
+        players: updated[0]?.players ?? [],
+      },
+      {
+        ...prev[1],
+        name: updated[1]?.name ?? prev[1].name,
+        players: updated[1]?.players ?? [],
+      },
+    ]);
   };
 
-  const removePlayerFromTeam = (teamIdx: 0 | 1, name: string) => {
-    sounds.playTick(500);
+  const handleRenameSpectrumTeam = (teamId: string, name: string) => {
     setTeams(prev => {
-      const next: [TeamConfig, TeamConfig] = [...prev] as [TeamConfig, TeamConfig];
-      next[teamIdx] = {
-        ...next[teamIdx],
-        players: next[teamIdx].players.filter(p => p !== name),
-      };
+      const next = [...prev] as [TeamConfig, TeamConfig];
+      if (teamId === 'red') next[0] = { ...next[0], name };
+      if (teamId === 'blue') next[1] = { ...next[1], name };
       return next;
     });
   };
@@ -186,7 +214,19 @@ export function SpectrumApp() {
     setPhase('hint-cover');
   };
 
+  const teamsAreValid =
+    mode === 'coop'
+      ? true
+      : teams[0].players.length >= 1 &&
+        teams[1].players.length >= 1 &&
+        teams[0].name.trim().length > 0 &&
+        teams[1].name.trim().length > 0;
+
   const handleStartGame = () => {
+    if (!teamsAreValid) {
+      sounds.playTick(320);
+      return;
+    }
     deckRef.current = shuffle(allPairs);
     setTeams(prev => [
       { ...prev[0], score: 0 },
@@ -353,6 +393,16 @@ export function SpectrumApp() {
   };
 
   const handleResetConfirm = () => {
+    setTeams([
+      { id: 'red', name: 'Team Rood', players: [], score: 0 },
+      { id: 'blue', name: 'Team Blauw', players: [], score: 0 },
+    ]);
+    setRoundNumber(1);
+    setActiveTeamIndex(0);
+    setTeamHintIndices([0, 0]);
+    setHintText('');
+    setRoundResult(null);
+    setNeedlePos(50);
     setShowResetConfirm(false);
     setPhase('setup');
     sounds.playTick(500);
@@ -432,117 +482,75 @@ export function SpectrumApp() {
             </div>
           </div>
 
-          {/* Teams instellen */}
-          <div className={`grid gap-3 ${mode === 'teams' ? 'sm:grid-cols-2' : 'grid-cols-1'}`}>
-            {(mode === 'teams' ? ([0, 1] as const) : ([0] as const)).map(teamIdx => {
-              const team = teams[teamIdx];
-              const isRed = teamIdx === 0;
-              return (
-                <div
-                  key={team.id}
-                  className={`rounded-3xl p-4 border-2 shadow-xl bg-slate-900/90 ${
-                    mode === 'coop'
-                      ? 'border-cyan-400/50'
-                      : isRed
-                        ? 'border-rose-400/60'
-                        : 'border-sky-400/60'
+          {/* Spelers & Teams instellen */}
+          {mode === 'coop' ? (
+            <PlayerRoster
+              players={sharedPlayers}
+              onChange={setSharedPlayers}
+              theme="dark"
+              title="Huidige spelers"
+              hint="Optioneel: voor automatische Hintgever-wissel"
+              accentButtonClass="bg-cyan-500 hover:bg-cyan-400 text-slate-950 border-cyan-300"
+            />
+          ) : (
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-2 p-1.5 bg-slate-900/90 rounded-2xl border-2 border-indigo-400/35">
+                <button
+                  type="button"
+                  onClick={() => {
+                    sounds.playTick(600);
+                    setSetupTab('players');
+                  }}
+                  className={`py-2.5 px-3 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer transition-all whitespace-nowrap ${
+                    setupTab === 'players'
+                      ? 'bg-indigo-500 text-white shadow-sm'
+                      : 'text-slate-300 hover:text-white hover:bg-slate-800'
                   }`}
                 >
-                  <div className="flex items-center gap-2 mb-2.5">
-                    <span
-                      className={`w-3.5 h-3.5 rounded-full shrink-0 ${
-                        mode === 'coop' ? 'bg-cyan-400' : isRed ? 'bg-rose-500' : 'bg-sky-500'
-                      }`}
-                    />
-                    <input
-                      type="text"
-                      value={team.name}
-                      onChange={e =>
-                        setTeams(prev => {
-                          const next: [TeamConfig, TeamConfig] = [...prev] as [TeamConfig, TeamConfig];
-                          next[teamIdx] = { ...next[teamIdx], name: e.target.value };
-                          return next;
-                        })
-                      }
-                      maxLength={20}
-                      placeholder={mode === 'coop' ? 'Teamnaam' : isRed ? 'Team Rood' : 'Team Blauw'}
-                      className="flex-1 min-w-0 px-3 py-1.5 rounded-xl text-sm font-black"
-                    />
-                  </div>
+                  <Users className="w-4 h-4 shrink-0" />
+                  <span>1. Spelers ({sharedPlayers.length})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sounds.playTick(600);
+                    setSetupTab('teams');
+                  }}
+                  className={`py-2.5 px-3 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer transition-all whitespace-nowrap ${
+                    setupTab === 'teams'
+                      ? 'bg-gradient-to-r from-rose-500 to-sky-500 text-white shadow-sm'
+                      : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                  }`}
+                >
+                  <Shuffle className="w-4 h-4 shrink-0" />
+                  <span>2. Teams ({teams[0].players.length + teams[1].players.length})</span>
+                </button>
+              </div>
 
-                  {/* Spelers in dit team */}
-                  <form
-                    onSubmit={e => {
-                      e.preventDefault();
-                      addPlayerToTeam(teamIdx, newInputs[teamIdx]);
-                      setNewInputs(prev => {
-                        const next: [string, string] = [...prev] as [string, string];
-                        next[teamIdx] = '';
-                        return next;
-                      });
-                    }}
-                    className="flex items-center gap-1.5"
-                  >
-                    <input
-                      type="text"
-                      value={newInputs[teamIdx]}
-                      onChange={e =>
-                        setNewInputs(prev => {
-                          const next: [string, string] = [...prev] as [string, string];
-                          next[teamIdx] = e.target.value;
-                          return next;
-                        })
-                      }
-                      placeholder="Speler toevoegen..."
-                      maxLength={18}
-                      className="flex-1 min-w-0 px-2.5 py-2 rounded-xl text-xs font-bold"
-                    />
-                    <button
-                      type="submit"
-                      disabled={!newInputs[teamIdx].trim()}
-                      className="px-2.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs cursor-pointer disabled:opacity-40"
-                      aria-label="Speler toevoegen"
-                    >
-                      <Plus className="w-4 h-4" />
-                    </button>
-                    <PlayerPickerDropdown
-                      compact
-                      existingNames={team.players}
-                      buttonLabel="Kies"
-                      buttonClassName="px-2.5 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-300"
-                      onSelectPlayer={name => addPlayerToTeam(teamIdx, name)}
-                    />
-                  </form>
-
-                  {team.players.length > 0 ? (
-                    <div className="flex flex-wrap gap-1.5 mt-2.5">
-                      {team.players.map(name => (
-                        <span
-                          key={name}
-                          className="inline-flex items-center gap-1.5 pl-1 pr-1.5 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-xs font-bold text-slate-100"
-                        >
-                          <PlayerBadge name={name} avatar={getAvatar(name)} size={22} />
-                          <span className="max-w-24 truncate">{name}</span>
-                          <button
-                            type="button"
-                            onClick={() => removePlayerFromTeam(teamIdx, name)}
-                            className="w-4 h-4 rounded-full hover:bg-rose-500/30 text-slate-400 hover:text-rose-200 flex items-center justify-center cursor-pointer"
-                            aria-label={`${name} verwijderen`}
-                          >
-                            <X className="w-3 h-3" />
-                          </button>
-                        </span>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="text-[11px] font-semibold text-slate-400 mt-2">
-                      Optioneel: voeg spelers toe voor automatische Hintgever-wissel.
-                    </p>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+              {setupTab === 'players' ? (
+                <PlayerRoster
+                  players={sharedPlayers}
+                  onChange={setSharedPlayers}
+                  theme="dark"
+                  title="Huidige spelers"
+                  hint="Gedeeld met alle spellen"
+                  accentButtonClass="bg-indigo-600 hover:bg-indigo-500 text-white border-indigo-400"
+                  onProceed={() => setSetupTab('teams')}
+                  proceedLabel="Door naar Teams indelen"
+                  proceedButtonClass="bg-gradient-to-r from-rose-500 to-sky-500 text-white border-indigo-300"
+                />
+              ) : (
+                <TeamAssigner
+                  allPlayers={sharedPlayers}
+                  teams={assignableTeams}
+                  onChangeTeams={handleAssignTeamsChange}
+                  onRenameTeam={handleRenameSpectrumTeam}
+                  onGoToPlayersTab={() => setSetupTab('players')}
+                  theme="dark"
+                />
+              )}
+            </div>
+          )}
 
           {/* Doelscore, Aantal rondes & Bonus optie */}
           <div className="bg-slate-900/90 border-2 border-indigo-400/35 rounded-3xl p-4 shadow-xl space-y-3.5">
@@ -656,10 +664,19 @@ export function SpectrumApp() {
             </span>
           </button>
 
+          {mode === 'teams' && !teamsAreValid && (
+            <div className="p-3 rounded-2xl bg-amber-500/15 border border-amber-400/50 text-center text-xs font-black text-amber-200">
+              {!teams[0].name.trim() || !teams[1].name.trim()
+                ? 'Geef beide teams een geldige naam om te kunnen starten.'
+                : 'Zet in beide teams minimaal 1 speler via "2. Teams" om te kunnen starten.'}
+            </div>
+          )}
+
           <button
             type="button"
             onClick={handleStartGame}
-            className="w-full py-4 rounded-2xl bg-gradient-to-r from-cyan-400 via-sky-400 to-indigo-400 hover:from-cyan-300 hover:to-indigo-300 text-slate-950 font-black text-base shadow-[0_6px_22px_rgba(56,189,248,0.4)] border-2 border-white/80 flex items-center justify-center gap-2 active:scale-95 transition-all cursor-pointer"
+            disabled={!teamsAreValid}
+            className="w-full py-4 rounded-2xl bg-gradient-to-r from-cyan-400 via-sky-400 to-indigo-400 hover:from-cyan-300 hover:to-indigo-300 text-slate-950 font-black text-base shadow-[0_6px_22px_rgba(56,189,248,0.4)] border-2 border-white/80 flex items-center justify-center gap-2 active:scale-95 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100"
           >
             <Play className="w-5 h-5 fill-current" />
             <span>Spel Starten</span>
@@ -700,7 +717,7 @@ export function SpectrumApp() {
             ) : (
               <div className="flex items-center gap-2 text-xs font-black">
                 <Users className="w-4 h-4 text-cyan-400" />
-                <span className="text-white">{teams[0].name}:</span>
+                <span className="text-white">Gezamenlijke score:</span>
                 <span className="text-amber-300 tabular-nums">
                   {teams[0].score} / {targetScore} pt
                 </span>
@@ -734,10 +751,14 @@ export function SpectrumApp() {
 
               <div>
                 <span className="text-xs font-black uppercase tracking-widest text-cyan-300 block">
-                  {activeTeam.name} aan zet
+                  {mode === 'coop' ? 'Iedereen speelt samen' : `${activeTeam.name} aan zet`}
                 </span>
                 <h2 className="text-xl sm:text-2xl font-black text-white mt-1">
-                  Hintgever: {currentHintgiver || `Speler van ${activeTeam.name}`}
+                  {currentHintgiver
+                    ? `Hintgever: ${currentHintgiver}`
+                    : mode === 'coop'
+                      ? 'Kies de Hintgever'
+                      : `Hintgever: Speler van ${activeTeam.name}`}
                 </h2>
                 <p className="text-xs sm:text-sm font-semibold text-slate-300 mt-1.5 max-w-sm mx-auto">
                   Geef de telefoon aan de Hintgever. Zorg dat niemand anders op het scherm kijkt voordat de geheime doelzone verschijnt!
@@ -817,19 +838,23 @@ export function SpectrumApp() {
                 className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-cyan-400 to-sky-500 text-slate-950 font-black text-sm sm:text-base shadow-lg border-2 border-cyan-100 flex items-center justify-center gap-2 cursor-pointer active:scale-95"
               >
                 <EyeOff className="w-5 h-5" />
-                <span>Verberg doel &amp; geef aan {activeTeam.name}</span>
+                <span>
+                  {mode === 'coop'
+                    ? 'Verberg doel & geef aan de groep'
+                    : `Verberg doel & geef aan ${activeTeam.name}`}
+                </span>
               </button>
             </div>
           )}
 
           {/* =================================================================
-              STAP 3: TEAM DRAAIT DE WIJZER & VERGRENDELT
+              STAP 3: WIJZER DRAAIEN & VERGRENDELEN
               ================================================================= */}
           {phase === 'team-guess' && (
             <div className="rounded-3xl bg-slate-900/95 border-4 border-cyan-400/70 p-4 sm:p-5 space-y-3.5 shadow-2xl animate-in fade-in">
               <div className="text-center space-y-1">
                 <span className="text-xs font-black uppercase tracking-wider text-cyan-300 block">
-                  {activeTeam.name} mag raden
+                  {mode === 'coop' ? 'Iedereen mag samen raden' : `${activeTeam.name} mag raden`}
                 </span>
                 {hintText.trim() ? (
                   <div className="inline-block px-4 py-1.5 rounded-2xl bg-amber-400/15 border border-amber-300/60">
@@ -949,7 +974,7 @@ export function SpectrumApp() {
               <div className="text-center space-y-1">
                 {hintText.trim() && (
                   <p className="text-xs font-bold text-slate-300">
-                    Hint van {currentHintgiver || activeTeam.name}:{' '}
+                    Hint van {currentHintgiver || (mode === 'coop' ? 'de Hintgever' : activeTeam.name)}:{' '}
                     <strong className="text-white">“{hintText.trim()}”</strong>
                   </p>
                 )}

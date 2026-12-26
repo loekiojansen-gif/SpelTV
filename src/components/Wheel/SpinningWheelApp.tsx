@@ -6,7 +6,6 @@ import {
   SlidersHorizontal,
   Share2,
   BookmarkPlus,
-  Trash2,
   Copy,
   Check,
   QrCode,
@@ -14,6 +13,7 @@ import {
   RotateCcw,
   AlertCircle,
 } from 'lucide-react';
+import { useGameReset } from '../Shared/hooks';
 import {
   loadSavedWheels,
   saveCustomWheel,
@@ -147,6 +147,30 @@ export function SpinningWheelApp() {
       console.error('Failed to persist wheel state:', e);
     }
   }, [wheelTitle, slices]);
+
+  useGameReset('WHEEL', () => {
+    if (animationFrameRef.current) {
+      cancelAnimationFrame(animationFrameRef.current);
+      animationFrameRef.current = null;
+    }
+    angularVelocityRef.current = 0;
+    rotationAngleRef.current = 0;
+    setIsSpinning(false);
+    setWinnerSlice(null);
+    setShowEditor(false);
+    setShowShareModal(false);
+    setShowSaveModal(false);
+    setDeleteConfirmWheel(null);
+    setWheelTitle('Party Rad');
+    setSlices(
+      PRESETS.drankjes.map((text, idx) => ({
+        id: `drankjes-${idx}-${Date.now()}`,
+        text,
+        color: PRESET_COLORS[idx % PRESET_COLORS.length],
+      }))
+    );
+    sounds.playTick(500);
+  });
 
   // Check on mount for incoming shared wheel via URL ?wheel=...
   useEffect(() => {

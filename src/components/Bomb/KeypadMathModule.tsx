@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { sounds } from '../../utils/audio';
 import { Delete, Check } from 'lucide-react';
 

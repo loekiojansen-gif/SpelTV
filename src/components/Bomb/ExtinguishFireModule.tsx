@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { sounds } from '../../utils/audio';
 
 interface Props {
@@ -93,7 +93,6 @@ export function ExtinguishFireModule({ onComplete }: Props) {
       }
 
       setFires(prevFires => {
-        let anyExtinguishedThisTick = false;
         const updated = prevFires.map(fire => {
           if (fire.extinguished) return fire;
 
@@ -141,10 +140,6 @@ export function ExtinguishFireModule({ onComplete }: Props) {
               setTimeout(() => {
                 setSteamPuffs(p => p.filter(item => item.id !== puffId));
               }, 350);
-            }
-
-            if (newHp === 0 && !fire.extinguished) {
-              anyExtinguishedThisTick = true;
             }
 
             return {

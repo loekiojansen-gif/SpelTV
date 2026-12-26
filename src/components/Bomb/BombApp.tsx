@@ -1,12 +1,11 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { sounds } from '../../utils/audio';
 import {
   RotateCcw,
   Play,
   ChevronRight,
-  Flame,
-  Zap,
 } from 'lucide-react';
+import { useGameReset } from '../Shared/hooks';
 import { DefusalTaskType } from './types';
 import { WireConnectModule } from './WireConnectModule';
 import { KeypadMathModule } from './KeypadMathModule';
@@ -54,7 +53,7 @@ export function BombApp() {
 
   // Active game secret countdown timer
   const [secretTimeTotal, setSecretTimeTotal] = useState<number>(45);
-  const [secretTimeLeft, setSecretTimeLeft] = useState<number>(45);
+  const secretTimeLeftRef = useRef<number>(45);
   const [turnCount, setTurnCount] = useState<number>(1);
   const [screenShake, setScreenShake] = useState<boolean>(false);
 
@@ -67,6 +66,13 @@ export function BombApp() {
 
   // Ticking audio loop interval
   const timerRef = useRef<NodeJS.Timeout | null>(null);
+
+  useGameReset('BOMB', () => {
+    if (timerRef.current) clearInterval(timerRef.current);
+    setPhase('setup');
+    setScreenShake(false);
+    sounds.playTick(500);
+  });
 
   const toggleTask = (taskType: DefusalTaskType) => {
     sounds.playTick(600);
@@ -145,7 +151,7 @@ export function BombApp() {
 
     const randomSeconds = Math.floor(Math.random() * (maxSec - minSec + 1)) + minSec;
     setSecretTimeTotal(randomSeconds);
-    setSecretTimeLeft(randomSeconds);
+    secretTimeLeftRef.current = randomSeconds;
     setTurnCount(1);
     setScreenShake(false);
 
@@ -158,26 +164,26 @@ export function BombApp() {
   useEffect(() => {
     if (phase === 'active' || phase === 'pass') {
       timerRef.current = setInterval(() => {
-        setSecretTimeLeft(prev => {
-          if (prev <= 1) {
-            // EXPLOSION!
-            clearInterval(timerRef.current as NodeJS.Timeout);
-            handleExplosion();
-            return 0;
-          }
+        const prev = secretTimeLeftRef.current;
+        if (prev <= 1) {
+          // EXPLOSION!
+          clearInterval(timerRef.current as NodeJS.Timeout);
+          secretTimeLeftRef.current = 0;
+          handleExplosion();
+          return;
+        }
 
-          // Accelerating heartbeat beeps as time runs out
-          const ratio = prev / secretTimeTotal;
-          if (ratio < 0.25) {
-            sounds.playBombBeep(1150);
-          } else if (ratio < 0.5 && prev % 2 === 0) {
-            sounds.playBombBeep(900);
-          } else if (prev % 3 === 0) {
-            sounds.playTimerTick();
-          }
+        // Accelerating heartbeat beeps as time runs out
+        const ratio = prev / secretTimeTotal;
+        if (ratio < 0.25) {
+          sounds.playBombBeep(1150);
+        } else if (ratio < 0.5 && prev % 2 === 0) {
+          sounds.playBombBeep(900);
+        } else if (prev % 3 === 0) {
+          sounds.playTimerTick();
+        }
 
-          return prev - 1;
-        });
+        secretTimeLeftRef.current = prev - 1;
       }, 1000);
     } else {
       if (timerRef.current) clearInterval(timerRef.current);

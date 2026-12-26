@@ -8,7 +8,6 @@ export function OpJeKopVisual() {
   return (
     <div className="absolute inset-0 bg-gradient-to-b from-[#f0abfc] via-[#c026d3] to-[#701a75] flex items-center justify-center overflow-hidden">
       <div className="absolute -top-6 -left-6 w-20 h-20 rounded-full bg-white/20 blur-md" />
-      <div className="absolute bottom-1 right-2 text-[10px] opacity-70 select-none">✨</div>
       <div className="relative w-18 h-16 flex items-center justify-center z-10">
         <svg viewBox="0 0 100 88" className="w-full h-full filter drop-shadow-[0_4px_6px_rgba(0,0,0,0.35)] overflow-visible">
           {/* Hoofd */}
@@ -123,32 +122,40 @@ export function GoudmijnenVisual() {
   return (
     <div className="absolute inset-0 bg-gradient-to-b from-[#451a03] via-[#271509] to-[#0f0804] flex items-center justify-center overflow-hidden">
       {/* Warme lantaarngloed achter de mijnwand */}
-      <div className="absolute top-1 left-1/2 -translate-x-1/2 w-24 h-16 rounded-full bg-amber-400/25 blur-md pointer-events-none" />
+      <div className="absolute top-1 left-1/2 -translate-x-1/2 w-28 h-20 rounded-full bg-amber-400/25 blur-md pointer-events-none" />
 
-      {/* Houten mijnschacht balkjes */}
-      <div className="absolute left-0 inset-y-0 w-2 bg-gradient-to-r from-[#78350f] to-[#451a03] border-r border-[#92400e]/60" />
-      <div className="absolute right-0 inset-y-0 w-2 bg-gradient-to-l from-[#78350f] to-[#451a03] border-l border-[#92400e]/60" />
-      <div className="absolute top-0 inset-x-0 h-2 bg-gradient-to-b from-[#78350f] to-[#451a03] border-b border-[#92400e]/60" />
-
-      <div className="relative w-22 h-16 flex items-center justify-center z-10">
+      <div className="relative w-24 h-[72px] flex items-center justify-center z-10">
         {/* Rotsblok met goudader rechtsonder */}
-        <svg viewBox="0 0 100 76" className="w-full h-full overflow-visible filter drop-shadow-[0_3px_5px_rgba(0,0,0,0.6)]">
+        <svg viewBox="0 0 100 76" className="w-full h-full overflow-visible filter drop-shadow-[0_3px_5px_rgba(0,0,0,0.65)]">
+          <defs>
+            <linearGradient id="pickaxeWood" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor="#f59e0b" />
+              <stop offset="45%" stopColor="#b45309" />
+              <stop offset="100%" stopColor="#78350f" />
+            </linearGradient>
+            <linearGradient id="pickaxeSteel" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#f8fafc" />
+              <stop offset="45%" stopColor="#cbd5e1" />
+              <stop offset="100%" stopColor="#64748b" />
+            </linearGradient>
+          </defs>
+
           {/* Rotsblok */}
           <polygon
-            points="38,68 32,46 48,32 72,30 86,44 80,68"
+            points="40,68 34,46 50,32 74,30 88,44 82,68"
             fill="#44403c"
             stroke="#78716c"
             strokeWidth="2"
             strokeLinejoin="round"
           />
-          <polygon points="48,32 72,30 62,48 42,46" fill="#57534e" />
+          <polygon points="50,32 74,30 64,48 44,46" fill="#57534e" />
           {/* Goudklompjes in de rots */}
-          <polygon points="56,42 66,40 69,49 58,52" fill="#fbbf24" stroke="#fef08a" strokeWidth="1.2" />
-          <polygon points="44,53 53,51 55,59 45,61" fill="#f59e0b" stroke="#fde047" strokeWidth="1" />
-          <circle cx="71" cy="37" r="2" fill="#fef08a" />
+          <polygon points="58,42 68,40 71,49 60,52" fill="#fbbf24" stroke="#fef08a" strokeWidth="1.2" />
+          <polygon points="46,53 55,51 57,59 47,61" fill="#f59e0b" stroke="#fde047" strokeWidth="1" />
+          <circle cx="73" cy="37" r="2" fill="#fef08a" />
 
           {/* Dynamietstaven links */}
-          <g transform="translate(12, 34) rotate(-14)">
+          <g transform="translate(6, 36) rotate(-12)">
             <path d="M 8 2 Q 11 -3 15 -2" fill="none" stroke="#fde047" strokeWidth="1.6" strokeLinecap="round" />
             <circle cx="15" cy="-2" r="2.5" fill="#f97316" />
             <rect x="2" y="4" width="5" height="22" rx="1.5" fill="#dc2626" stroke="#7f1d1d" strokeWidth="1" />
@@ -156,19 +163,58 @@ export function GoudmijnenVisual() {
             <rect x="1.5" y="10" width="11" height="3.5" fill="#1e293b" />
           </g>
 
-          {/* Zwaaiende pikhouweel */}
+          {/* Zwaaiende pikhouweel (steel en ijzeren kop netjes uitgelijnd) */}
           <g className="animate-pickaxe-swing">
-            {/* Steel */}
-            <rect x="26" y="22" width="5" height="34" rx="2.5" fill="#b45309" stroke="#451a03" strokeWidth="1.2" transform="rotate(36 28 38)" />
-            {/* IJzeren kop */}
-            <path
-              d="M 24 12 Q 42 10 52 24 L 46 27 Q 38 18 24 19 Q 16 19 11 24 L 8 19 Q 15 12 24 12 Z"
-              fill="#cbd5e1"
-              stroke="#475569"
-              strokeWidth="1.4"
-              strokeLinejoin="round"
-            />
-            <path d="M 45 21 L 52 24 L 48 27" fill="#f8fafc" />
+            <g transform="translate(46, 21) rotate(38)">
+              {/* Houten steel (loopt door de kop heen naar boven) */}
+              <path
+                d="M -2.2 -6.5 L 2.2 -6.5 L 2.7 34 Q 2.7 37 0 37 Q -2.7 37 -2.7 34 Z"
+                fill="url(#pickaxeWood)"
+                stroke="#451a03"
+                strokeWidth="1.3"
+                strokeLinejoin="round"
+              />
+              {/* Handvat accent onderaan */}
+              <rect x="-2.9" y="25" width="5.8" height="8" rx="1.5" fill="#5c2808" stroke="#291204" strokeWidth="1" />
+              {/* Gebogen smeedijzeren pikhouweel-kop */}
+              <path
+                d="M -21 9 Q -11 -4.5 0 -4.5 Q 11 -4.5 22 9.5 Q 12 2.5 0 3 Q -11 2.5 -21 9 Z"
+                fill="url(#pickaxeSteel)"
+                stroke="#334155"
+                strokeWidth="1.3"
+                strokeLinejoin="round"
+              />
+              {/* Lichtrandje bovenop de kop */}
+              <path
+                d="M -16 4.5 Q 0 -3.5 17 5"
+                fill="none"
+                stroke="#ffffff"
+                strokeWidth="1.1"
+                strokeLinecap="round"
+                opacity="0.85"
+              />
+              {/* Schaduwrand onderkant van de kop */}
+              <path
+                d="M -18 7.5 Q 0 1 19 8"
+                fill="none"
+                stroke="#475569"
+                strokeWidth="0.9"
+                strokeLinecap="round"
+                opacity="0.7"
+              />
+              {/* Stalen kraag rondom de steel */}
+              <rect
+                x="-4.2"
+                y="-4.2"
+                width="8.4"
+                height="8"
+                rx="2"
+                fill="#94a3b8"
+                stroke="#334155"
+                strokeWidth="1.2"
+              />
+              <rect x="-2.5" y="-2.8" width="5" height="2" rx="0.8" fill="#f1f5f9" opacity="0.75" />
+            </g>
           </g>
         </svg>
       </div>
@@ -212,3 +258,70 @@ export function SpectrumVisual() {
   );
 }
 
+export function WieBenIkVisual() {
+  return (
+    <div className="absolute inset-0 bg-gradient-to-b from-[#312e81] via-[#1e1b4b] to-[#0f172a] flex items-center justify-center overflow-hidden">
+      {/* Zachte spotlight achter het silhouet */}
+      <div className="absolute top-1 left-1/2 -translate-x-1/2 w-24 h-24 rounded-full bg-indigo-400/25 blur-lg pointer-events-none" />
+      <div className="relative w-24 h-[74px] flex items-center justify-center z-10">
+        <svg
+          viewBox="0 0 100 80"
+          className="w-full h-full overflow-visible filter drop-shadow-[0_4px_8px_rgba(0,0,0,0.6)]"
+        >
+          <defs>
+            <linearGradient id="mysterySilhouette" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#1e293b" />
+              <stop offset="100%" stopColor="#020617" />
+            </linearGradient>
+            <linearGradient id="mysteryQuestion" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#fef08a" />
+              <stop offset="100%" stopColor="#f59e0b" />
+            </linearGradient>
+          </defs>
+
+          {/* Gloeiende cirkel achter het silhouet */}
+          <circle
+            cx="50"
+            cy="42"
+            r="32"
+            fill="#4338ca"
+            fillOpacity="0.35"
+            stroke="#818cf8"
+            strokeOpacity="0.55"
+            strokeWidth="1.5"
+          />
+
+          {/* Onbekend persoon silhouet (hoofd + schouders) */}
+          <path
+            d="M 21 76 C 21 58 34 52 50 52 C 66 52 79 58 79 76 Z"
+            fill="url(#mysterySilhouette)"
+            stroke="#a5b4fc"
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+          />
+          <circle
+            cx="50"
+            cy="30"
+            r="16.5"
+            fill="url(#mysterySilhouette)"
+            stroke="#a5b4fc"
+            strokeWidth="1.6"
+          />
+
+          {/* Duidelijk vraagteken in het silhouet */}
+          <text
+            x="50"
+            y="38.5"
+            textAnchor="middle"
+            fill="url(#mysteryQuestion)"
+            fontSize="24"
+            fontWeight="900"
+            fontFamily="system-ui, sans-serif"
+          >
+            ?
+          </text>
+        </svg>
+      </div>
+    </div>
+  );
+}

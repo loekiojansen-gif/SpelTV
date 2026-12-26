@@ -1,6 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { sounds } from '../../utils/audio';
-import { Sliders, CheckCircle2 } from 'lucide-react';
 
 interface Props {
   onComplete: () => void;

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { sounds } from '../../utils/audio';
 import { Scissors } from 'lucide-react';
 
@@ -22,7 +22,7 @@ const WIRE_POOL = [
   { id: 'white', name: 'Wit', color: '#f8fafc' },
 ];
 
-export function CutWiresModule({ onComplete, orientation = 'vertical' }: Props) {
+export function CutWiresModule({ onComplete }: Props) {
   const [wires, setWires] = useState<CutWire[]>([]);
   const [targetSequence, setTargetSequence] = useState<string[]>([]);
   const [currentStepIndex, setCurrentStepIndex] = useState<number>(0);

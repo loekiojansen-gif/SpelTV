@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import { useState, useRef } from 'react';
 import { sounds } from '../../utils/audio';
 import { Dices, RotateCcw, Hash } from 'lucide-react';
 

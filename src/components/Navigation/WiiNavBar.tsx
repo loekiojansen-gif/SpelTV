@@ -10,7 +10,6 @@ interface WiiNavBarProps {
   pubGolfActive?: boolean;
   pubGolfHole?: number;
   appNameTitle?: string;
-  onReset?: () => void;
 }
 
 const APP_HEADER_CONFIG: Record<SubAppId, { emoji: string; title: string }> = {
@@ -32,6 +31,7 @@ const APP_HEADER_CONFIG: Record<SubAppId, { emoji: string; title: string }> = {
   MII_MAKER: { emoji: '👤', title: 'Spelers' },
   THIRTY_SECONDS: { emoji: '⏱️', title: '30 Seconds' },
   WIE_IS: { emoji: '❓', title: 'Wie is?' },
+  WIE_BEN_IK: { emoji: '🏷️', title: 'Wie ben ik?' },
   UNDERCOVER: { emoji: '👽', title: 'Undercover' },
   OP_JE_KOP: { emoji: '🤯', title: 'Op je Kop' },
   SNELSTE_VINGER: { emoji: '⚡', title: 'Snelste Vinger' },

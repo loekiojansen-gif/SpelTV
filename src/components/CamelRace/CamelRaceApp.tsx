@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { sounds } from '../../utils/audio';
-import { loadRememberedPlayers, saveRememberedPlayers, loadMiiAvatars } from '../../utils/storage';
+import { loadRememberedPlayers, saveRememberedPlayers } from '../../utils/storage';
 import confetti from 'canvas-confetti';
 import {
   Play,
@@ -9,11 +9,11 @@ import {
   Trash2,
   Users,
   ChevronRight,
-  Award,
 } from 'lucide-react';
 import { PlayerPickerDropdown } from '../MiiMaker/PlayerPickerDropdown';
 import { MiiFace } from '../MiiMaker/MiiFace';
-import { MiiAvatar } from '../../types';
+import { useGameReset, useSharedPlayers } from '../Shared/hooks';
+import { PlayerBadge, useAvatarLookup } from '../Shared/PlayerRoster';
 
 export interface Camel {
   id: number;
@@ -123,22 +123,15 @@ export function CamelRaceApp() {
   const [selectedCamelId, setSelectedCamelId] = useState<number>(1);
   const [betCount, setBetCount] = useState<number>(2);
   const [betType, setBetType] = useState<'slokken' | 'shotjes'>('slokken');
+  const [sharedPlayers] = useSharedPlayers();
   const [rememberedPlayers, setRememberedPlayers] = useState<string[]>(() => loadRememberedPlayers());
-  const [miiAvatars] = useState<MiiAvatar[]>(() => loadMiiAvatars());
+  const getMiiForPlayer = useAvatarLookup();
 
-  const getMiiForPlayer = (name: string): MiiAvatar | undefined => {
-    return miiAvatars.find(m => m.name.toLowerCase() === name.trim().toLowerCase());
-  };
-
-  useEffect(() => {
-    const onReset = () => {
-      handleBackToBets();
-      setBets([]);
-      sounds.playTick(500);
-    };
-    window.addEventListener('party_game_reset', onReset);
-    return () => window.removeEventListener('party_game_reset', onReset);
-  }, []);
+  useGameReset('CAMEL_RACE', () => {
+    handleBackToBets();
+    setBets([]);
+    sounds.playTick(500);
+  });
 
   // Positions (0 to 100%) for 6 camels
   const [positions, setPositions] = useState<Record<number, number>>({
@@ -406,19 +399,6 @@ export function CamelRaceApp() {
 
   return (
     <div className="w-full max-w-4xl mx-auto px-2 sm:px-4 pb-14 select-none">
-      {/* Top Action Bar when in race */}
-      {phase !== 'betting' && (
-        <div className="w-full flex items-center justify-end mb-2 px-1">
-          <button
-            onClick={handleBackToBets}
-            className="text-xs font-bold text-slate-700 hover:text-slate-900 px-3 py-1.5 rounded-full bg-white/90 hover:bg-white border border-slate-200 cursor-pointer flex items-center gap-1.5 shadow-xs transition-all active:scale-95"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Inzetten aanpassen</span>
-          </button>
-        </div>
-      )}
-
       {/* =========================================================================
           FASE 1: BEGINSCHERM / INZETTEN
           1) Namen & inzet stepper (+ - slokken/shotjes)
@@ -459,29 +439,63 @@ export function CamelRaceApp() {
                 />
               </div>
 
-              {rememberedPlayers.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5 mt-2">
-                  <span className="text-[11px] font-bold text-slate-400">Bekenden:</span>
-                  {rememberedPlayers.slice(0, 8).map(name => {
-                    const mii = getMiiForPlayer(name);
+              {(sharedPlayers.length > 0 || rememberedPlayers.length > 0) && (
+                <div className="space-y-1.5 mt-2">
+                  {sharedPlayers.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] font-black text-amber-800">Huidige spelers:</span>
+                      {sharedPlayers.map(name => {
+                        const isSelected = playerNameInput.trim().toLowerCase() === name.toLowerCase();
+                        const hasBet = bets.some(b => b.playerName.trim().toLowerCase() === name.toLowerCase());
+                        return (
+                          <button
+                            key={name}
+                            type="button"
+                            onClick={() => {
+                              setPlayerNameInput(name);
+                              sounds.playTick(450);
+                            }}
+                            className={`pl-1 pr-2.5 py-1 rounded-full text-xs font-black border transition-all cursor-pointer flex items-center gap-1.5 active:scale-95 ${
+                              isSelected
+                                ? 'bg-amber-500 text-white border-amber-600 shadow-xs'
+                                : hasBet
+                                ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                                : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-200'
+                            }`}
+                          >
+                            <PlayerBadge name={name} avatar={getMiiForPlayer(name)} size={20} />
+                            <span>{name}</span>
+                            {hasBet && <span className="text-[10px]">✓</span>}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {(() => {
+                    const sharedSet = new Set(sharedPlayers.map(n => n.trim().toLowerCase()));
+                    const extraRemembered = rememberedPlayers.filter(n => !sharedSet.has(n.trim().toLowerCase())).slice(0, 6);
+                    if (extraRemembered.length === 0) return null;
                     return (
-                      <button
-                        key={name}
-                        onClick={() => {
-                          setPlayerNameInput(name);
-                          sounds.playTick(450);
-                        }}
-                        className="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 hover:bg-amber-100 text-slate-700 hover:text-amber-800 border border-slate-200 transition-colors cursor-pointer flex items-center gap-1.5"
-                      >
-                        {mii && (
-                          <div className="w-4 h-4 rounded-full overflow-hidden bg-white shrink-0 border border-slate-300">
-                            <MiiFace avatar={mii} size={16} />
-                          </div>
-                        )}
-                        <span>{name}</span>
-                      </button>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[11px] font-bold text-slate-400">Eerder:</span>
+                        {extraRemembered.map(name => (
+                          <button
+                            key={name}
+                            type="button"
+                            onClick={() => {
+                              setPlayerNameInput(name);
+                              sounds.playTick(450);
+                            }}
+                            className="pl-1 pr-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 hover:bg-amber-100 text-slate-700 hover:text-amber-800 border border-slate-200 transition-colors cursor-pointer flex items-center gap-1.5"
+                          >
+                            <PlayerBadge name={name} avatar={getMiiForPlayer(name)} size={18} />
+                            <span>{name}</span>
+                          </button>
+                        ))}
+                      </div>
                     );
-                  })}
+                  })()}
                 </div>
               )}
             </div>

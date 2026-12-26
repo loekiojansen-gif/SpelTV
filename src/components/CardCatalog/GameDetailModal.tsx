@@ -17,8 +17,6 @@ import {
   Package,
   ExternalLink,
   Volume2,
-  Play,
-  RotateCcw,
   Edit3,
 } from 'lucide-react';
 import QRCode from 'qrcode';

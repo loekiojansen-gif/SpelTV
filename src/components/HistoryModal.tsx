@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { X, Trophy, Calendar, ChevronDown, ChevronUp, Share2, Trash2, Check, Beer, Gamepad2, MapPin, History, FileText, LayoutList } from 'lucide-react';
+import { X, Trophy, Calendar, ChevronDown, ChevronUp, Trash2, Check, Gamepad2, History, FileText, LayoutList } from 'lucide-react';
 import { HistoricalGame } from '../types';
 import { loadGameHistory, deleteGameFromHistory, clearAllHistory } from '../utils/storage';
 import { sounds } from '../utils/audio';

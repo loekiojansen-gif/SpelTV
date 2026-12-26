@@ -1,4 +1,3 @@
-import QRCode from 'qrcode';
 import { CourseTemplate, PubItem, DrinkItem, ChallengeItem } from '../types';
 
 interface CompactSharedRoute {
@@ -119,26 +118,6 @@ export function generateShareableUrl(template: {
   const code = encodeRouteToShareCode(template);
   const baseUrl = `${window.location.origin}${window.location.pathname}`;
   return `${baseUrl}?route=${code}`;
-}
-
-/**
- * Generates a QR Code as a Data URL for instant camera scanning
- */
-export async function generateRouteQRCode(url: string): Promise<string> {
-  try {
-    return await QRCode.toDataURL(url, {
-      margin: 1.5,
-      width: 280,
-      color: {
-        dark: '#051710',
-        light: '#ffffff',
-      },
-      errorCorrectionLevel: 'M',
-    });
-  } catch (err) {
-    console.error('Fout bij het genereren van QR code:', err);
-    return '';
-  }
 }
 
 /**

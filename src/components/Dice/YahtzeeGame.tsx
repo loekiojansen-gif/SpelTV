@@ -5,11 +5,6 @@ import {
   Dices,
   RotateCcw,
   Lock,
-  Unlock,
-  Check,
-  Trophy,
-  Sparkles,
-  HelpCircle,
 } from 'lucide-react';
 
 interface ScoreCategory {
@@ -41,7 +36,6 @@ export function YahtzeeGame() {
   const [rollsLeft, setRollsLeft] = useState<number>(3); // 3, 2, 1, 0
   const [isRolling, setIsRolling] = useState<boolean>(false);
   const [scores, setScores] = useState<Record<string, number>>({});
-  const [gameOver, setGameOver] = useState<boolean>(false);
 
   const rollingIntervalRef = useRef<number | null>(null);
 
@@ -187,7 +181,6 @@ export function YahtzeeGame() {
 
     // Check game over
     if (Object.keys(newScores).length === CATEGORIES.length) {
-      setGameOver(true);
       sounds.playFanfare();
       confetti({ particleCount: 120, spread: 90, origin: { y: 0.6 } });
     }
@@ -208,7 +201,6 @@ export function YahtzeeGame() {
     setRollsLeft(3);
     setLockedDice([false, false, false, false, false]);
     setCurrentValues([1, 2, 3, 4, 5]);
-    setGameOver(false);
     sounds.playTick(500);
   };
 

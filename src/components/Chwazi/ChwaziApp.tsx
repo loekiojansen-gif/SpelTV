@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import confetti from 'canvas-confetti';
 import { sounds } from '../../utils/audio';
+import { useGameReset } from '../Shared/hooks';
 
 interface TouchPoint {
   id: string | number;
@@ -273,11 +274,7 @@ export function ChwaziApp() {
     sounds.playTick(500);
   };
 
-  useEffect(() => {
-    const onReset = () => handleManualReset();
-    window.addEventListener('party_game_reset', onReset);
-    return () => window.removeEventListener('party_game_reset', onReset);
-  }, []);
+  useGameReset('CHWAZI', handleManualReset);
 
   // Determine pulse animation speed
   const pulseClass =

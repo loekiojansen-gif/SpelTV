@@ -1,6 +1,7 @@
-import React, { useState, useRef, useEffect } from 'react';
+import { useState, useRef } from 'react';
 import { sounds } from '../../utils/audio';
 import { RotateCcw } from 'lucide-react';
+import { useGameReset } from '../Shared/hooks';
 
 export function CrocodileApp() {
   // Exactly 7 upper teeth (indices 0 to 6) and 7 lower teeth (indices 7 to 13)
@@ -27,11 +28,7 @@ export function CrocodileApp() {
   };
 
   // Listen to navbar reset event
-  useEffect(() => {
-    const onReset = () => handleResetGame();
-    window.addEventListener('party_game_reset', onReset);
-    return () => window.removeEventListener('party_game_reset', onReset);
-  }, []);
+  useGameReset('CROCODILE', handleResetGame);
 
   // Pressing a tooth (no translation/movement, stays in position)
   const handlePressTooth = (index: number) => {

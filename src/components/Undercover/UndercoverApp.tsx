@@ -1,15 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Users,
-  Shield,
-  Eye,
-  EyeOff,
   Vote,
   RotateCcw,
-  Plus,
-  Trash2,
   Sparkles,
-  HelpCircle,
   Skull,
   CheckCircle2,
   ChevronRight,
@@ -18,10 +11,9 @@ import {
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { sounds } from '../../utils/audio';
-import { loadMiiAvatars, loadRememberedPlayers } from '../../utils/storage';
-import { MiiAvatar } from '../../types';
 import { MiiFace } from '../MiiMaker/MiiFace';
-import { PlayerPickerDropdown } from '../MiiMaker/PlayerPickerDropdown';
+import { useGameReset, useSharedPlayers } from '../Shared/hooks';
+import { PlayerRoster, useAvatarLookup } from '../Shared/PlayerRoster';
 import {
   pickNextWordPair,
   getPlayedWordPairIds,
@@ -50,26 +42,11 @@ export type GamePhase =
   | 'ELIMINATION_REVEAL'
   | 'GAME_OVER';
 
-const STORAGE_KEY_PLAYERS = 'undercover_saved_player_names';
-
 export function UndercoverApp() {
-  const [miiAvatars] = useState<MiiAvatar[]>(() => loadMiiAvatars());
-  const [rememberedNames] = useState<string[]>(() => loadRememberedPlayers());
+  const getAvatarForPlayer = useAvatarLookup();
 
-  // Setup state: player names
-  const [playerNames, setPlayerNames] = useState<string[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_PLAYERS);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length >= 3) return parsed;
-      }
-    } catch {}
-    // Default players
-    return ['Alex', 'Sam', 'Robin', 'Lisa'];
-  });
-
-  const [newPlayerInput, setNewPlayerInput] = useState('');
+  // Gedeelde spelerslijst ("Spelers vanavond")
+  const [playerNames, setPlayerNames] = useSharedPlayers();
   const [undercoverCount, setUndercoverCount] = useState<number>(1);
   const [phase, setPhase] = useState<GamePhase>('SETUP');
 
@@ -95,13 +72,6 @@ export function UndercoverApp() {
   // Stats on available pairs
   const [playedCount, setPlayedCount] = useState<number>(() => getPlayedWordPairIds().length);
 
-  // Save players to localStorage
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY_PLAYERS, JSON.stringify(playerNames));
-    } catch {}
-  }, [playerNames]);
-
   // Adjust undercovers if player count shrinks
   useEffect(() => {
     const maxUndercover = Math.max(0, playerNames.length - 2);
@@ -110,47 +80,21 @@ export function UndercoverApp() {
     }
   }, [playerNames.length, undercoverCount]);
 
+  const handleBackToSetup = () => {
+    sounds.playWiiBack();
+    setPhase('SETUP');
+    setAlienGuessPending(false);
+    setAlienGuessInput('');
+    setAlienGuessOutcome(null);
+    setWinningFaction(null);
+  };
+
   // Handle Game Reset listener from top nav
-  useEffect(() => {
-    const handleReset = (e: Event) => {
-      const detail = (e as CustomEvent).detail;
-      if (detail && detail.app === 'UNDERCOVER') {
-        handleBackToSetup();
-      }
-    };
-    window.addEventListener('party_game_reset', handleReset);
-    return () => window.removeEventListener('party_game_reset', handleReset);
-  }, []);
+  useGameReset('UNDERCOVER', handleBackToSetup);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3000);
-  };
-
-  const handleAddPlayer = () => {
-    const trimmed = newPlayerInput.trim();
-    if (!trimmed) return;
-    if (playerNames.some(p => p.toLowerCase() === trimmed.toLowerCase())) {
-      showToast('Deze speler staat al in de lijst!');
-      return;
-    }
-    sounds.playTick(750);
-    setPlayerNames(prev => [...prev, trimmed]);
-    setNewPlayerInput('');
-  };
-
-  const handleRemovePlayer = (name: string) => {
-    sounds.playTick(500);
-    setPlayerNames(prev => prev.filter(p => p !== name));
-  };
-
-  const handleQuickAddName = (name: string) => {
-    if (playerNames.includes(name)) {
-      handleRemovePlayer(name);
-    } else {
-      sounds.playTick(800);
-      setPlayerNames(prev => [...prev, name]);
-    }
   };
 
   const handleResetWordPairsHistory = () => {
@@ -206,9 +150,7 @@ export function UndercoverApp() {
       else if (role === 'UNDERCOVER') word = wordData.undercoverWord;
       else if (role === 'MR_WHITE') word = null;
 
-      const matchedMii = miiAvatars.find(
-        m => m.name.toLowerCase() === name.toLowerCase()
-      );
+      const matchedMii = getAvatarForPlayer(name);
 
       return {
         id: `p-${idx}-${name}`,
@@ -404,19 +346,6 @@ export function UndercoverApp() {
     setPhase('ROUND_DISCUSSION');
   };
 
-  const handleBackToSetup = () => {
-    sounds.playWiiBack();
-    setPhase('SETUP');
-    setAlienGuessPending(false);
-    setAlienGuessInput('');
-    setAlienGuessOutcome(null);
-    setWinningFaction(null);
-  };
-
-  const getAvatarForPlayer = (name: string): MiiAvatar | undefined => {
-    return miiAvatars.find(m => m.name.toLowerCase() === name.toLowerCase());
-  };
-
   // Calculated counts for setup
   const totalCount = playerNames.length;
   const mrWhiteFixedCount = 1;
@@ -506,122 +435,17 @@ export function UndercoverApp() {
             </div>
           </div>
 
-          {/* Players Selection & Addition */}
-          <div className="p-4 rounded-3xl bg-slate-900/80 border border-slate-800 shadow-xl space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xs font-black uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                <Users className="w-3.5 h-3.5 text-cyan-400" />
-                <span>Spelers ({playerNames.length})</span>
-              </h3>
-              <span className="text-[11px] font-bold text-slate-400">
-                Min. 3 spelers
-              </span>
-            </div>
-
-            {/* Input field + Add button + Poppetjes Dropdown */}
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                type="text"
-                value={newPlayerInput}
-                onChange={e => setNewPlayerInput(e.target.value)}
-                onKeyDown={e => e.key === 'Enter' && handleAddPlayer()}
-                placeholder="Typ een spelernaam..."
-                maxLength={16}
-                className="flex-1 min-w-[130px] px-3.5 py-2.5 rounded-2xl bg-slate-950/70 border border-slate-700 text-white placeholder-slate-500 font-bold text-xs focus:border-cyan-400 outline-none"
-              />
-              <button
-                onClick={handleAddPlayer}
-                className="px-3.5 py-2.5 rounded-2xl bg-cyan-600 hover:bg-cyan-500 text-white font-black text-xs flex items-center gap-1 active:scale-95 transition-transform shadow-md cursor-pointer shrink-0"
-              >
-                <Plus className="w-4 h-4" />
-                <span>+ Speler</span>
-              </button>
-              <PlayerPickerDropdown
-                compact
-                existingNames={playerNames}
-                buttonLabel="Poppetjes"
-                buttonClassName="px-3 py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-500/40 text-xs font-black cursor-pointer shadow-md shrink-0 flex items-center gap-1.5"
-                onSelectPlayer={(name) => {
-                  if (playerNames.some(p => p.toLowerCase() === name.toLowerCase())) {
-                    showToast('Deze speler staat al in de lijst!');
-                    return;
-                  }
-                  sounds.playTick(750);
-                  setPlayerNames(prev => [...prev, name]);
-                }}
-              />
-            </div>
-
-            {/* Quick Add from Mii Maker / Remembered */}
-            {(miiAvatars.length > 0 || rememberedNames.length > 0) && (
-              <div className="space-y-1.5 pt-1">
-                <span className="text-[11px] font-bold text-slate-400 block">
-                  Snelle selectie uit gemaakte spelers:
-                </span>
-                <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto pr-1">
-                  {Array.from(
-                    new Set([
-                      ...miiAvatars.map(m => m.name),
-                      ...rememberedNames,
-                    ])
-                  ).map(name => {
-                    const isSelected = playerNames.includes(name);
-                    const avatar = getAvatarForPlayer(name);
-                    return (
-                      <button
-                        key={name}
-                        onClick={() => handleQuickAddName(name)}
-                        className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                          isSelected
-                            ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-400/60 shadow-xs'
-                            : 'bg-slate-800/80 text-slate-400 border border-slate-700 hover:bg-slate-800 hover:text-white'
-                        }`}
-                      >
-                        {avatar ? (
-                          <MiiFace avatar={avatar} size={18} showBorder={false} />
-                        ) : (
-                          <span>👤</span>
-                        )}
-                        <span>{name}</span>
-                        {isSelected && <span className="text-[10px]">✓</span>}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* Current Players Tag Grid */}
-            <div className="grid grid-cols-2 xs:grid-cols-3 gap-2 pt-1">
-              {playerNames.map((name, idx) => {
-                const avatar = getAvatarForPlayer(name);
-                return (
-                  <div
-                    key={`${name}-${idx}`}
-                    className="flex items-center justify-between p-2 rounded-xl bg-slate-950/60 border border-slate-800 text-xs font-bold"
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      {avatar ? (
-                        <MiiFace avatar={avatar} size={24} showBorder={false} />
-                      ) : (
-                        <div className="w-6 h-6 rounded-full bg-slate-800 text-cyan-300 flex items-center justify-center text-xs">
-                          {name[0].toUpperCase()}
-                        </div>
-                      )}
-                      <span className="truncate text-white text-xs">{name}</span>
-                    </div>
-                    <button
-                      onClick={() => handleRemovePlayer(name)}
-                      className="text-slate-500 hover:text-rose-400 p-1 cursor-pointer transition-colors"
-                      title="Verwijderen"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+          {/* Spelerslijst vanavond */}
+          <PlayerRoster
+            players={playerNames}
+            onChange={setPlayerNames}
+            min={3}
+            max={20}
+            theme="dark"
+            title="Huidige spelers"
+            hint="Min. 3 spelers"
+            accentButtonClass="bg-cyan-600 hover:bg-cyan-500 text-white border-cyan-400"
+          />
 
           {/* Word Pairs Rotation Card */}
           <div className="p-3.5 rounded-2xl bg-slate-900/60 border border-slate-800/80 flex items-center justify-between text-xs text-slate-400">

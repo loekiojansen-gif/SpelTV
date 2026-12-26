@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react';
-import { sounds } from '../../utils/audio';
 
 export function NoiseVisual({ channelNumber }: { channelNumber: string }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -60,37 +59,6 @@ export function NoiseVisual({ channelNumber }: { channelNumber: string }) {
         </span>
         <div className="w-5 h-0.5 bg-slate-700/80 rounded-full mt-0.5" />
       </div>
-    </div>
-  );
-}
-
-interface NoiseChannelProps {
-  channelNumber: string;
-  label?: string;
-  onTap?: () => void;
-}
-
-export function NoiseChannel({ channelNumber, label = 'Binnenkort', onTap }: NoiseChannelProps) {
-  const handleClick = () => {
-    sounds.playTick(300);
-    if (onTap) onTap();
-  };
-
-  return (
-    <div className="flex flex-col items-center">
-      <button
-        onClick={handleClick}
-        className="w-full party-channel-frame aspect-[4/3] flex flex-col items-center justify-center relative group cursor-pointer overflow-hidden border-2 border-white/90 shadow-[0_4px_12px_rgba(15,23,42,0.06),inset_0_1px_2px_rgba(255,255,255,0.9)] bg-slate-900"
-        title={`Kanaal ${channelNumber} - Binnenkort`}
-      >
-        <NoiseVisual channelNumber={channelNumber} />
-        <div className="party-channel-sheen" />
-      </button>
-
-      {/* Label Underneath */}
-      <span className="text-xs sm:text-sm font-bold text-[#1e293b] mt-1 truncate max-w-full text-center select-none">
-        {label}
-      </span>
     </div>
   );
 }

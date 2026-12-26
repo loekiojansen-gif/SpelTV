@@ -370,16 +370,6 @@ export function deleteCustomWord(wordToDelete: string): string[] {
 }
 
 /**
- * Reset all custom words
- */
-export function resetCustomWords(): string[] {
-  try {
-    localStorage.removeItem(STORAGE_CUSTOM_WORDS_KEY);
-  } catch {}
-  return [];
-}
-
-/**
  * Returns the entire master pool of words (defaults + custom words)
  */
 export function getAllWords(): string[] {

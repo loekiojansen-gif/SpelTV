@@ -9,6 +9,7 @@ import {
   Search,
 } from 'lucide-react';
 import { sounds } from '../../utils/audio';
+import { useGameReset } from '../Shared/hooks';
 import {
   DEFAULT_WIE_IS_PROMPTS,
   FUN_PUNISHMENTS,
@@ -31,8 +32,7 @@ export function WieIsApp({ isCurrentApp = true }: WieIsAppProps) {
   const [phase, setPhase] = useState<GamePhase>('setup');
   const [timerMode, setTimerMode] = useState<TimerMode>('medium');
 
-  // Prompts tracking: exact same statement text in both boxes
-  const [previousStatement, setPreviousStatement] = useState<string>('begint deze ronde! 🌟');
+  // Current prompt tracking
   const [currentPrompt, setCurrentPrompt] = useState<WieIsPrompt>(DEFAULT_WIE_IS_PROMPTS[0]);
   const [usedIds, setUsedIds] = useState<Set<string>>(new Set());
 
@@ -57,16 +57,7 @@ export function WieIsApp({ isCurrentApp = true }: WieIsAppProps) {
   const beepTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   // Universal reset listener from WiiNavBar
-  useEffect(() => {
-    const handleReset = (e: Event) => {
-      const customEvent = e as CustomEvent;
-      if (!customEvent.detail?.app || customEvent.detail.app === 'WIE_IS' || customEvent.detail.app === 'wie-is') {
-        setShowResetConfirm(true);
-      }
-    };
-    window.addEventListener('party_game_reset', handleReset);
-    return () => window.removeEventListener('party_game_reset', handleReset);
-  }, []);
+  useGameReset('WIE_IS', () => setShowResetConfirm(true));
 
   // Determine random duration with exact bounds matching the Bomb game
   const getRandomDuration = (mode: TimerMode) => {
@@ -130,7 +121,6 @@ export function WieIsApp({ isCurrentApp = true }: WieIsAppProps) {
     setSecretTimeTotal(duration);
     setSecretTimeRemaining(duration);
     setPassCount(0);
-    setPreviousStatement('begint deze ronde! 🌟');
 
     const pool = getAllWieIsPrompts();
     const { prompt, newUsed } = getRandomWieIsPrompt(pool, new Set());
@@ -141,10 +131,9 @@ export function WieIsApp({ isCurrentApp = true }: WieIsAppProps) {
     sounds.playWiiSelect();
   };
 
-  // Pass to next person: What was in the "WIE" box moves 1:1 into the "JIJ" box!
-  const handlePass = () => {
+  // Next statement after passing the phone
+  const handleNextStatement = () => {
     sounds.playWhoosh();
-    setPreviousStatement(currentPrompt.text);
     setPassCount(prev => prev + 1);
 
     const pool = getAllWieIsPrompts();
@@ -179,7 +168,6 @@ export function WieIsApp({ isCurrentApp = true }: WieIsAppProps) {
     setSecretTimeRemaining(duration);
     setRoundNumber(prev => prev + 1);
     setPassCount(0);
-    setPreviousStatement('begint deze ronde! 🌟');
 
     const pool = getAllWieIsPrompts();
     const { prompt, newUsed } = getRandomWieIsPrompt(pool, usedIds);
@@ -230,79 +218,77 @@ export function WieIsApp({ isCurrentApp = true }: WieIsAppProps) {
   );
 
   return (
-    <div className="max-w-2xl mx-auto px-3 sm:px-4 py-2 sm:py-4 select-none">
+    <div className="w-full max-w-2xl mx-auto px-3 sm:px-4 py-2 sm:py-3 min-h-[calc(100dvh-76px)] flex flex-col select-none">
       {/* =========================================================================
           PHASE 1: SETUP
-          - Clean, direct setup without big explanation tab
-          - Time settings with exact duration labels: Kort (20-45s), Normaal (30-65s), Lang (45-90s)
-          - Button to view all stellingen (Stellingenboek)
-          - Big Start Button
           ========================================================================= */}
       {phase === 'setup' && (
-        <div className="space-y-4 animate-in fade-in duration-200">
-          {/* Timer Settings Card: Exact time indication like the Bomb */}
-          <div className="bg-white border-4 border-slate-200 rounded-3xl p-4 sm:p-5 shadow-lg text-slate-950">
-            <span className="text-xs font-black uppercase tracking-wider text-slate-600 block mb-2 text-center">
-              ⏱️ Geheime Bom Duur:
-            </span>
-
-            <div className="grid grid-cols-3 gap-2">
-              {[
-                { id: 'short', label: 'Kort', time: '(20-45s)', emoji: '⚡' },
-                { id: 'medium', label: 'Normaal', time: '(30-65s)', emoji: '⏱️' },
-                { id: 'long', label: 'Lang', time: '(45-90s)', emoji: '⏳' },
-              ].map(item => (
-                <button
-                  key={item.id}
-                  onClick={() => {
-                    sounds.playTick(600);
-                    setTimerMode(item.id as TimerMode);
-                  }}
-                  className={`py-3.5 px-2 rounded-2xl text-center flex flex-col items-center justify-center transition-all cursor-pointer active:scale-95 ${
-                    timerMode === item.id
-                      ? 'bg-blue-600 text-white border-3 border-blue-700 shadow-md font-black'
-                      : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-2 border-slate-200 font-bold'
-                  }`}
-                >
-                  <span className="text-base sm:text-lg mb-0.5">{item.emoji}</span>
-                  <span className="text-xs sm:text-sm font-black">{item.label}</span>
-                  <span className={`text-[11px] font-bold ${timerMode === item.id ? 'text-blue-100' : 'text-slate-500'}`}>
-                    {item.time}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Stellingen bekijken & toevoegen */}
-          <button
-            type="button"
-            onClick={() => {
-              sounds.playTick(700);
-              setShowPromptsModal(true);
-            }}
-            className="w-full py-3.5 px-4 rounded-2xl bg-white hover:bg-slate-50 border-3 border-slate-200 text-slate-900 font-black text-sm flex items-center justify-between gap-2 shadow-md cursor-pointer active:scale-[0.98] transition-all"
-          >
-            <span className="flex items-center gap-2">
-              <BookOpen className="w-4 h-4 text-blue-600" />
-              <span>Stellingen bekijken &amp; toevoegen</span>
-            </span>
-            <span className="flex items-center gap-1.5 text-xs">
-              {customPrompts.length > 0 && (
-                <span className="px-2 py-0.5 rounded-lg bg-blue-100 text-blue-700 font-black">
-                  {customPrompts.length} eigen
-                </span>
-              )}
-              <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 font-black tabular-nums">
-                {allPrompts.length}×
+        <div className="flex-1 flex flex-col justify-between gap-4 py-1 animate-in fade-in duration-200">
+          <div className="space-y-4">
+            {/* Timer Settings Card: Exact time indication like the Bomb */}
+            <div className="bg-white border-4 border-slate-200 rounded-3xl p-4 sm:p-5 shadow-lg text-slate-950">
+              <span className="text-xs font-black uppercase tracking-wider text-slate-600 block mb-2 text-center">
+                ⏱️ Geheime Bom Duur:
               </span>
-            </span>
-          </button>
+
+              <div className="grid grid-cols-3 gap-2">
+                {[
+                  { id: 'short', label: 'Kort', time: '(20-45s)', emoji: '⚡' },
+                  { id: 'medium', label: 'Normaal', time: '(30-65s)', emoji: '⏱️' },
+                  { id: 'long', label: 'Lang', time: '(45-90s)', emoji: '⏳' },
+                ].map(item => (
+                  <button
+                    key={item.id}
+                    onClick={() => {
+                      sounds.playTick(600);
+                      setTimerMode(item.id as TimerMode);
+                    }}
+                    className={`py-4 px-2 rounded-2xl text-center flex flex-col items-center justify-center transition-all cursor-pointer active:scale-95 ${
+                      timerMode === item.id
+                        ? 'bg-blue-600 text-white border-3 border-blue-700 shadow-md font-black'
+                        : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-2 border-slate-200 font-bold'
+                    }`}
+                  >
+                    <span className="text-lg sm:text-xl mb-0.5">{item.emoji}</span>
+                    <span className="text-xs sm:text-sm font-black">{item.label}</span>
+                    <span className={`text-[11px] font-bold ${timerMode === item.id ? 'text-blue-100' : 'text-slate-500'}`}>
+                      {item.time}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Stellingen bekijken & toevoegen */}
+            <button
+              type="button"
+              onClick={() => {
+                sounds.playTick(700);
+                setShowPromptsModal(true);
+              }}
+              className="w-full py-4 px-4 rounded-2xl bg-white hover:bg-slate-50 border-3 border-slate-200 text-slate-900 font-black text-sm flex items-center justify-between gap-2 shadow-md cursor-pointer active:scale-[0.98] transition-all"
+            >
+              <span className="flex items-center gap-2">
+                <BookOpen className="w-4 h-4 text-blue-600" />
+                <span>Stellingen bekijken &amp; toevoegen</span>
+              </span>
+              <span className="flex items-center gap-1.5 text-xs">
+                {customPrompts.length > 0 && (
+                  <span className="px-2 py-0.5 rounded-lg bg-blue-100 text-blue-700 font-black">
+                    {customPrompts.length} eigen
+                  </span>
+                )}
+                <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 font-black tabular-nums">
+                  {allPrompts.length}×
+                </span>
+              </span>
+            </button>
+          </div>
 
           {/* Big Start Button */}
           <button
             onClick={handleStartGame}
-            className="w-full py-4.5 rounded-3xl bg-red-600 hover:bg-red-500 text-white font-black text-lg tracking-wide shadow-xl flex items-center justify-center gap-2 cursor-pointer active:scale-95 transition-all border-3 border-red-700"
+            className="w-full py-5 rounded-3xl bg-red-600 hover:bg-red-500 text-white font-black text-lg tracking-wide shadow-xl flex items-center justify-center gap-2 cursor-pointer active:scale-95 transition-all border-3 border-red-700"
           >
             <Play className="w-6 h-6 fill-white" />
             <span>START HET SPEL ▶</span>
@@ -311,59 +297,46 @@ export function WieIsApp({ isCurrentApp = true }: WieIsAppProps) {
       )}
 
       {/* =========================================================================
-          PHASE 2: ACTIVE GAME
-          - Top Card: Solid Primary Red "JIJ"
-          - Bottom Card: Solid Primary Blue "WIE"
-          - Stellingen are 100% identical when passed!
-          - Single big DOORGEVEN ➔ button
+          PHASE 2: ACTIVE GAME (FULL-SCREEN LAYOUT)
+          - Center: Dominant current statement filling the main area
+          - Bottom: Big VOLGENDE STELLING button (clicked by the person who received the phone)
           ========================================================================= */}
       {phase === 'active' && (
-        <div className="space-y-3.5 animate-in fade-in duration-150">
-          {/* Top Card: Solid Primary Red "JIJ" */}
-          <div className="bg-red-600 border-4 border-red-700 rounded-3xl p-5 sm:p-6 text-center shadow-xl text-white">
-            <span className="text-xs sm:text-sm font-black uppercase tracking-widest text-red-200 block mb-1">
-              🫵 JIJ
-            </span>
-            <h2 className="text-2xl sm:text-4xl font-black tracking-tight leading-snug">
-              {previousStatement}
-            </h2>
-          </div>
-
-          {/* Minimalist Center Bar: Round & Pass Counter */}
-          <div className="flex items-center justify-between px-4 py-2 rounded-2xl bg-white border-2 border-slate-200 text-slate-700 text-xs font-black shadow-xs">
+        <div className="flex-1 flex flex-col gap-3 animate-in fade-in duration-150">
+          {/* Compact header: Round & Pass counter */}
+          <div className="flex items-center justify-between px-4 py-2 rounded-2xl bg-white/90 border border-slate-200 text-slate-700 text-xs font-black shadow-xs shrink-0">
             <span className="flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-ping" />
-              <span>Ronde {roundNumber}</span>
+              <span className="tabular-nums">Ronde {roundNumber}</span>
             </span>
-
-            <div className="flex items-center gap-1 text-blue-600">
-              <span className="text-sm font-black">?</span>
-              <span className="text-[11px] font-bold text-slate-500">
-                {passCount === 0 ? 'Start' : `${passCount}x doorgegeven`}
-              </span>
-            </div>
+            <span className="text-[11px] font-bold text-slate-500 tabular-nums">
+              {passCount === 0 ? 'Eerste stelling' : `${passCount + 1}e stelling`}
+            </span>
           </div>
 
-          {/* Bottom Card: Solid Primary Blue "WIE" */}
-          <div className="bg-blue-600 border-4 border-blue-700 rounded-3xl p-5 sm:p-6 text-center shadow-xl text-white">
-            <span className="text-xs sm:text-sm font-black uppercase tracking-widest text-blue-200 block mb-1">
-              👇 WIE
+          {/* Grote, duidelijke Huidige stelling (vult het hele middenvlak) */}
+          <div className="flex-1 min-h-[240px] rounded-3xl bg-gradient-to-br from-blue-600 via-blue-600 to-indigo-700 border-4 border-blue-800 p-6 sm:p-8 flex flex-col items-center justify-center text-center shadow-2xl text-white">
+            <span className="text-xs sm:text-sm font-black uppercase tracking-widest text-amber-300 block mb-3">
+              👇 Huidige stelling
             </span>
-            <h2 className="text-2xl sm:text-4xl font-black tracking-tight leading-snug">
+            <h2 className="text-3xl sm:text-5xl font-black tracking-tight leading-tight text-balance">
+              <span className="text-amber-300">Wie </span>
               {currentPrompt.text}?
             </h2>
           </div>
 
-          {/* Big Thumb-Friendly Passing Button */}
-          <button
-            onClick={handlePass}
-            className="w-full py-5 rounded-3xl bg-red-600 hover:bg-red-500 active:scale-95 text-white font-black text-xl sm:text-2xl tracking-wide shadow-2xl flex items-center justify-center gap-2 border-3 border-red-700 cursor-pointer transition-transform"
-          >
-            <span>DOORGEVEN ➔</span>
-          </button>
-          <p className="text-center text-xs font-bold text-slate-500 pt-0.5">
-            Geef de telefoon aan degene die het beste past en tik op Doorgeven!
-          </p>
+          {/* Grote duimvriendelijke Volgende stelling knop onderaan */}
+          <div className="space-y-1.5 shrink-0 pb-1">
+            <button
+              onClick={handleNextStatement}
+              className="w-full py-5 sm:py-6 rounded-3xl bg-red-600 hover:bg-red-500 active:scale-95 text-white font-black text-xl sm:text-2xl tracking-wide shadow-2xl flex items-center justify-center gap-2 border-3 border-red-700 cursor-pointer transition-transform"
+            >
+              <span>VOLGENDE STELLING ➔</span>
+            </button>
+            <p className="text-center text-xs font-bold text-slate-500">
+              Geef de telefoon door aan wie dit is — diegene klikt op Volgende stelling!
+            </p>
+          </div>
         </div>
       )}
 
@@ -374,7 +347,7 @@ export function WieIsApp({ isCurrentApp = true }: WieIsAppProps) {
           - Next Round button
           ========================================================================= */}
       {phase === 'exploded' && (
-        <div className="space-y-4 animate-in zoom-in-95 duration-200">
+        <div className="flex-1 flex flex-col justify-center py-1 animate-in zoom-in-95 duration-200">
           <div className="bg-white border-4 border-red-500 rounded-3xl p-6 sm:p-8 text-center shadow-2xl relative overflow-hidden text-slate-950">
             {/* Boom Icon */}
             <div className="w-20 h-20 rounded-3xl bg-red-600 text-white flex items-center justify-center mx-auto mb-4 shadow-xl border-3 border-red-700 animate-bounce">

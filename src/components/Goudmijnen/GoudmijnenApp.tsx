@@ -1,8 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Dices, Flame, Minus, Pickaxe, Play, Plus, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
 import { sounds } from '../../utils/audio';
-import { shuffle, useGameReset, useSharedPlayers, vibrate } from '../Shared/hooks';
-import { PlayerBadge, PlayerRoster, useAvatarLookup } from '../Shared/PlayerRoster';
+import { shuffle, useGameReset, vibrate } from '../Shared/hooks';
 import { ResetConfirmModal } from '../Shared/ResetConfirmModal';
 
 type Phase = 'setup' | 'play' | 'finished';
@@ -17,12 +16,6 @@ interface MineTile {
   mined: boolean;
   hits: number;
   maxHits: number;
-}
-
-interface PlayerStats {
-  correct: number;
-  wrong: number;
-  dynamites: number;
 }
 
 const COLS = [1, 2, 3, 4, 5, 6] as const;
@@ -416,9 +409,6 @@ function RockTileSurface({
 }
 
 export function GoudmijnenApp() {
-  const [players, setPlayers] = useSharedPlayers();
-  const getAvatar = useAvatarLookup(players.join('|'));
-
   const [phase, setPhase] = useState<Phase>('setup');
   const [dynamiteTargetCount, setDynamiteTargetCount] = useState<number>(4);
   const [setupDynamites, setSetupDynamites] = useState<Array<{ col: number; row: number }>>(() =>
@@ -442,7 +432,6 @@ export function GoudmijnenApp() {
   const [hackShake, setHackShake] = useState(false);
   const [sparksKey, setSparksKey] = useState(0);
 
-  const [stats, setStats] = useState<Record<string, PlayerStats>>({});
   const [showResetConfirm, setShowResetConfirm] = useState(false);
 
   const timersRef = useRef<number[]>([]);
@@ -456,7 +445,6 @@ export function GoudmijnenApp() {
 
   useEffect(() => clearTimers, []);
 
-  const currentPlayer = players.length > 0 ? players[turnIndex % players.length] : null;
   const minedCount = board.filter(t => t.mined).length;
   const goldFoundCount = board.filter(t => t.mined && t.resource === 'gold').length;
   const coalFoundCount = board.filter(t => t.mined && t.resource === 'coal').length;
@@ -514,7 +502,6 @@ export function GoudmijnenApp() {
     setIsRolling(false);
     setGuess(null);
     setLastOutcome(null);
-    setStats({});
     setPhase('play');
     sounds.playWiiSelect();
   };
@@ -573,15 +560,6 @@ export function GoudmijnenApp() {
         if (landed.hasDynamite) {
           sounds.playExplosion();
           vibrate([160, 70, 160]);
-          if (currentPlayer) {
-            setStats(prev => {
-              const cur = prev[currentPlayer] ?? { correct: 0, wrong: 0, dynamites: 0 };
-              return {
-                ...prev,
-                [currentPlayer]: { ...cur, dynamites: cur.dynamites + 1 },
-              };
-            });
-          }
           setTurnStep('dynamite-hit');
         } else {
           sounds.playTick(960);
@@ -678,20 +656,6 @@ export function GoudmijnenApp() {
       const isCorrect = guess === targetTile.resource;
       setLastOutcome(isCorrect ? 'correct' : 'wrong');
 
-      if (currentPlayer) {
-        setStats(prev => {
-          const cur = prev[currentPlayer] ?? { correct: 0, wrong: 0, dynamites: 0 };
-          return {
-            ...prev,
-            [currentPlayer]: {
-              ...cur,
-              correct: cur.correct + (isCorrect ? 1 : 0),
-              wrong: cur.wrong + (isCorrect ? 0 : 1),
-            },
-          };
-        });
-      }
-
       timersRef.current.push(
         window.setTimeout(() => {
           if (isCorrect) {
@@ -741,14 +705,6 @@ export function GoudmijnenApp() {
           ===================================================================== */}
       {phase === 'setup' && (
         <div className="space-y-3.5 animate-in fade-in">
-          <PlayerRoster
-            players={players}
-            onChange={setPlayers}
-            max={12}
-            hint="Optioneel"
-            accentButtonClass="bg-amber-600 hover:bg-amber-500 text-slate-950 border-amber-700"
-          />
-
           {/* Interactieve 6x6 Mijnkaart voor Shotjes / Dynamiet */}
           <div className="rounded-3xl border-4 border-stone-600/80 bg-gradient-to-b from-[#2c2825] via-[#1d1a18] to-[#12100e] p-3.5 sm:p-4 shadow-2xl">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
@@ -887,24 +843,15 @@ export function GoudmijnenApp() {
           {/* Beurt & Mijn-voortgang balk */}
           <div className="rounded-2xl border-2 border-amber-700/70 bg-[#1d120a]/90 px-3 py-2 flex items-center justify-between gap-2 shadow-lg">
             <div className="flex items-center gap-2 min-w-0">
-              {currentPlayer ? (
-                <>
-                  <PlayerBadge name={currentPlayer} avatar={getAvatar(currentPlayer)} size={32} />
-                  <div className="min-w-0">
-                    <span className="text-[10px] font-black uppercase tracking-wider text-amber-400/80 block leading-none">
-                      Aan de beurt
-                    </span>
-                    <span className="text-sm font-black text-white truncate block">
-                      {currentPlayer}
-                    </span>
-                  </div>
-                </>
-              ) : (
-                <div className="flex items-center gap-2">
-                  <span className="text-xl">⛏️</span>
-                  <span className="text-sm font-black text-amber-100">Mijnwerker</span>
-                </div>
-              )}
+              <span className="text-xl">⛏️</span>
+              <div className="min-w-0">
+                <span className="text-[10px] font-black uppercase tracking-wider text-amber-400/80 block leading-none">
+                  Rondgaan met telefoon
+                </span>
+                <span className="text-sm font-black text-amber-100 truncate block">
+                  Beurt {turnIndex + 1}
+                </span>
+              </div>
             </div>
 
             <div className="flex items-center gap-2 text-[11px] font-black shrink-0">
@@ -1278,7 +1225,7 @@ export function GoudmijnenApp() {
                       GOED GERADEN! Het is {targetTile.resource === 'gold' ? 'GOUD' : 'KOOL'}!
                     </h2>
                     <p className="text-xs font-bold text-amber-100/80 mt-0.5">
-                      De beurt gaat door naar de volgende speler.
+                      Geef de telefoon door naar de volgende speler.
                     </p>
                   </div>
                 ) : (
@@ -1330,27 +1277,6 @@ export function GoudmijnenApp() {
               Alle 36 vakjes zijn opengehakt: {goldFoundCount}× Goud &amp; {coalFoundCount}× Kool.
             </p>
           </div>
-
-          {Object.keys(stats).length > 0 && (
-            <div className="space-y-1.5 text-left">
-              {Object.entries(stats).map(([name, s]) => (
-                <div
-                  key={name}
-                  className="flex items-center justify-between px-3 py-2 rounded-xl bg-black/30 border border-amber-800/60 text-xs font-bold"
-                >
-                  <div className="flex items-center gap-2">
-                    <PlayerBadge name={name} avatar={getAvatar(name)} size={24} />
-                    <span className="text-white">{name}</span>
-                  </div>
-                  <div className="flex items-center gap-2.5 text-[11px]">
-                    <span className="text-emerald-300">✓ {s.correct}</span>
-                    <span className="text-rose-300">✗ {s.wrong}</span>
-                    <span className="text-orange-300">🧨 {s.dynamites}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
 
           <button
             type="button"

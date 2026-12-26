@@ -1,11 +1,11 @@
 import { useState, useEffect } from 'react';
 import confetti from 'canvas-confetti';
 import { sounds } from '../../utils/audio';
-import { ScoreKeeperPlayer, MiiAvatar } from '../../types';
-import { Plus, Minus, UserPlus, RotateCcw, Trash2, Edit2, Check, Trophy, X, Medal, AlertCircle } from 'lucide-react';
-import { PlayerPickerDropdown } from '../MiiMaker/PlayerPickerDropdown';
+import { ScoreKeeperPlayer } from '../../types';
+import { Plus, Minus, Users, RotateCcw, Trash2, Edit2, Check, Trophy, X, AlertCircle } from 'lucide-react';
 import { MiiFace } from '../MiiMaker/MiiFace';
-import { loadMiiAvatars } from '../../utils/storage';
+import { useGameReset, useSharedPlayers } from '../Shared/hooks';
+import { PlayerRoster, useAvatarLookup } from '../Shared/PlayerRoster';
 
 const PLAYER_COLORS = [
   '#0284c7', // Sky blue
@@ -86,29 +86,43 @@ export function ScoreKeeperApp() {
     return false;
   });
 
-  const [newPlayerName, setNewPlayerName] = useState<string>('');
-  const [showAddPlayer, setShowAddPlayer] = useState<boolean>(false);
+  const [sharedPlayers, setSharedPlayers] = useSharedPlayers();
+  const [activeTab, setActiveTab] = useState<'scoreboard' | 'players'>('scoreboard');
   const [showRankingModal, setShowRankingModal] = useState<boolean>(false);
   const [showResetConfirmModal, setShowResetConfirmModal] = useState<boolean>(false);
 
-  const [miiAvatars] = useState<MiiAvatar[]>(() => loadMiiAvatars());
-  const getMiiForPlayer = (name: string): MiiAvatar | undefined => {
-    return miiAvatars.find(m => m.name.toLowerCase() === name.trim().toLowerCase());
-  };
+  const getMiiForPlayer = useAvatarLookup();
 
-  useEffect(() => {
-    const onReset = () => {
-      setShowResetConfirmModal(true);
-      sounds.playTick(500);
-    };
-    window.addEventListener('party_game_reset', onReset);
-    return () => window.removeEventListener('party_game_reset', onReset);
-  }, []);
+  useGameReset('SCORE_KEEPER', () => {
+    setShowResetConfirmModal(true);
+    sounds.playTick(500);
+  });
   const [winnerModalPlayer, setWinnerModalPlayer] = useState<ScoreKeeperPlayer | null>(null);
 
   // Player Name Editing State
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingNameValue, setEditingNameValue] = useState<string>('');
+
+  // Als het scorebord nog op de lege standaardwaarden staat, laad automatisch "Spelers vanavond"
+  useEffect(() => {
+    if (sharedPlayers.length === 0) return;
+    const isUntouchedDefault =
+      players.length === 2 &&
+      players[0].name === 'Speler 1' &&
+      players[1].name === 'Speler 2' &&
+      players.every(p => p.score === 0 && p.history.length === 0);
+    if (!isUntouchedDefault) return;
+
+    setPlayers(
+      sharedPlayers.map((name, idx) => ({
+        id: `shared-${idx}-${Date.now()}`,
+        name,
+        score: 0,
+        color: PLAYER_COLORS[idx % PLAYER_COLORS.length],
+        history: [],
+      }))
+    );
+  }, [sharedPlayers, players]);
 
   // Persist state to localStorage on every change
   useEffect(() => {
@@ -124,6 +138,28 @@ export function ScoreKeeperApp() {
       console.error('Failed to persist scoreboard:', e);
     }
   }, [players, targetScore, targetScoreInput, isLowestWins]);
+
+  const handleSyncFromRoster = (nextNames: string[]) => {
+    setSharedPlayers(nextNames);
+    setPlayers(prev => {
+      const existingByName = new Map<string, ScoreKeeperPlayer>(
+        prev.map(p => [p.name.trim().toLowerCase(), p])
+      );
+      return nextNames.map((name, idx) => {
+        const matched = existingByName.get(name.trim().toLowerCase());
+        if (matched) {
+          return matched.name === name ? matched : { ...matched, name };
+        }
+        return {
+          id: `sk-${Date.now()}-${idx}`,
+          name,
+          score: 0,
+          color: PLAYER_COLORS[idx % PLAYER_COLORS.length],
+          history: [],
+        };
+      });
+    });
+  };
 
   // Start editing player name
   const handleStartEdit = (player: ScoreKeeperPlayer) => {
@@ -183,26 +219,6 @@ export function ScoreKeeperApp() {
     });
   };
 
-  // Add new player
-  const handleAddPlayer = (customName?: string) => {
-    const raw = customName !== undefined ? customName : newPlayerName;
-    const trimmed = raw.trim();
-    if (!trimmed) return;
-    const newPlayer: ScoreKeeperPlayer = {
-      id: Date.now().toString(),
-      name: trimmed,
-      score: 0,
-      color: PLAYER_COLORS[players.length % PLAYER_COLORS.length],
-      history: [],
-    };
-    setPlayers(prev => [...prev, newPlayer]);
-    if (customName === undefined) {
-      setNewPlayerName('');
-      setShowAddPlayer(false);
-    }
-    sounds.playTick(800);
-  };
-
   // Remove player
   const handleRemovePlayer = (id: string) => {
     if (players.length <= 1) return;
@@ -225,259 +241,297 @@ export function ScoreKeeperApp() {
 
   return (
     <div className="w-full flex flex-col items-center max-w-xl mx-auto px-3 sm:px-4 pb-12 select-none">
-      {/* Title & Control Header */}
-      <div className="w-full wii-card rounded-3xl p-3.5 sm:p-4 mb-3">
-        <div className="flex flex-wrap items-center justify-between gap-1.5 mb-2.5">
-          <div className="flex items-center gap-1.5 shrink-0">
-            <span className="text-xl sm:text-2xl">🏆</span>
-            <h2 className="font-black text-slate-800 text-base sm:text-xl tracking-tight">
-              Scorebord
-            </h2>
-          </div>
-          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0 ml-auto">
-            {/* Ranking / Leaderboard button */}
-            <button
-              onClick={() => {
-                setShowRankingModal(true);
-                sounds.playTick(800);
-              }}
-              className="wii-btn-yellow px-2 sm:px-2.5 py-1 rounded-full text-xs font-black flex items-center gap-1 shadow-xs active:scale-95 cursor-pointer"
-              title="Bekijk huidige ranglijst"
-            >
-              <Trophy className="w-3.5 h-3.5" />
-              <span className="hidden xs:inline">Ranglijst</span>
-            </button>
-
-            {/* Add Player button */}
-            <button
-              onClick={() => setShowAddPlayer(prev => !prev)}
-              className="wii-btn-blue px-2 sm:px-2.5 py-1 rounded-full text-xs font-bold flex items-center gap-1 shadow-xs active:scale-95 cursor-pointer"
-            >
-              <UserPlus className="w-3.5 h-3.5" />
-              <span>Speler</span>
-            </button>
-
-            {/* Choose from Spelers Pleintje */}
-            <PlayerPickerDropdown
-              compact
-              existingNames={players.map(p => p.name)}
-              buttonLabel="Kies Speler"
-              buttonClassName="px-2 sm:px-2.5 py-1 rounded-full text-xs font-bold bg-sky-100 hover:bg-sky-200 text-sky-800 border border-sky-300 shadow-xs active:scale-95 cursor-pointer flex items-center gap-1"
-              onSelectPlayer={(name) => {
-                handleAddPlayer(name);
-              }}
-            />
-
-            {/* Reset scores button - opening in-app confirmation modal (100% reliable) */}
-            <button
-              onClick={() => {
-                sounds.playTick(500);
-                setShowResetConfirmModal(true);
-              }}
-              className="wii-btn-white w-7 h-7 sm:w-8 sm:h-8 rounded-full text-xs font-bold flex items-center justify-center shadow-xs active:scale-95 text-slate-600 cursor-pointer shrink-0"
-              title="Reset alle scores"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-
-        {/* Add Player Input Collapse */}
-        {showAddPlayer && (
-          <div className="flex items-center gap-2 pt-2 border-t border-slate-100 animate-in fade-in">
-            <input
-              type="text"
-              value={newPlayerName}
-              onChange={e => setNewPlayerName(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && handleAddPlayer()}
-              placeholder="Naam van nieuwe speler..."
-              className="flex-1 px-3 py-1.5 rounded-xl text-xs font-bold bg-white border border-slate-200 outline-none"
-              autoFocus
-            />
-            <button
-              onClick={() => handleAddPlayer()}
-              className="px-3 py-1.5 rounded-xl wii-btn-green text-xs font-bold shrink-0 cursor-pointer"
-            >
-              Toevoegen
-            </button>
-          </div>
-        )}
-
-        {/* Target Score Settings */}
-        <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
-          <div className="flex items-center gap-2">
-            <span className="font-bold text-slate-500">Doelscore:</span>
-            {targetScore !== null ? (
-              <span className="font-black text-sky-700 bg-sky-50 border border-sky-200 px-2 py-0.5 rounded-lg">
-                {targetScore} pt ({isLowestWins ? 'Laagste wint' : 'Hoogste wint'})
-              </span>
-            ) : (
-              <span className="font-semibold text-slate-400">Geen doel ingesteld</span>
-            )}
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            {targetScore === null ? (
-              <div className="flex items-center gap-1">
-                <input
-                  type="number"
-                  value={targetScoreInput}
-                  onChange={e => setTargetScoreInput(e.target.value)}
-                  className="w-14 px-1.5 py-0.5 rounded-lg text-xs font-bold text-center border border-slate-200"
-                  placeholder="50"
-                />
-                <button
-                  onClick={() => {
-                    const parsed = parseInt(targetScoreInput, 10);
-                    if (!isNaN(parsed) && parsed > 0) {
-                      setTargetScore(parsed);
-                      sounds.playTick(700);
-                    }
-                  }}
-                  className="px-2 py-0.5 rounded-lg wii-btn-blue text-[11px] font-bold cursor-pointer"
-                >
-                  Instellen
-                </button>
-              </div>
-            ) : (
-              <button
-                onClick={() => {
-                  setTargetScore(null);
-                  sounds.playTick(500);
-                }}
-                className="text-slate-400 hover:text-rose-500 text-[11px] font-bold cursor-pointer"
-              >
-                Uitschakelen
-              </button>
-            )}
-
-            <button
-              onClick={() => {
-                setIsLowestWins(prev => !prev);
-                sounds.playTick(600);
-              }}
-              className="text-[11px] font-bold text-slate-500 hover:text-slate-800 underline ml-1 cursor-pointer"
-            >
-              {isLowestWins ? 'Minste = winst' : 'Meeste = winst'}
-            </button>
-          </div>
-        </div>
+      {/* Top Tab Switcher: Scorebord / Spelers */}
+      <div className="w-full grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-200/80 border border-white/80 shadow-xs mb-3">
+        <button
+          type="button"
+          onClick={() => {
+            sounds.playTick(600);
+            setActiveTab('scoreboard');
+          }}
+          className={`py-2 px-3 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+            activeTab === 'scoreboard'
+              ? 'bg-white text-slate-900 shadow-sm'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <Trophy className="w-3.5 h-3.5 text-amber-500" />
+          <span>Scorebord ({players.length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            sounds.playTick(600);
+            setActiveTab('players');
+          }}
+          className={`py-2 px-3 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+            activeTab === 'players'
+              ? 'bg-white text-slate-900 shadow-sm'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <Users className="w-3.5 h-3.5 text-sky-600" />
+          <span>Spelers ({sharedPlayers.length})</span>
+        </button>
       </div>
 
-      {/* Players List: Thin and Compact Rows */}
-      <div className="w-full space-y-1.5">
-        {players.map(player => {
-          const isLeader = rankedPlayers[0]?.id === player.id && player.score !== 0;
-          const isEditingThisPlayer = editingId === player.id;
+      {activeTab === 'players' ? (
+        <div className="w-full space-y-3 animate-in fade-in duration-150">
+          <PlayerRoster
+            players={sharedPlayers}
+            onChange={handleSyncFromRoster}
+            theme="light"
+            title="Huidige spelers"
+            hint="Punten van bekende namen blijven bewaard"
+            accentButtonClass="bg-sky-600 hover:bg-sky-500 text-white border-sky-700"
+            onProceed={() => setActiveTab('scoreboard')}
+            proceedLabel="Terug naar Scorebord"
+            proceedButtonClass="bg-sky-500 hover:bg-sky-400 text-white border-sky-600"
+          />
+        </div>
+      ) : (
+        <>
+          {/* Title & Control Header */}
+          <div className="w-full wii-card rounded-3xl p-3.5 sm:p-4 mb-3">
+            <div className="flex flex-wrap items-center justify-between gap-1.5 mb-2.5">
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="text-xl sm:text-2xl">🏆</span>
+                <h2 className="font-black text-slate-800 text-base sm:text-xl tracking-tight">
+                  Scorebord
+                </h2>
+              </div>
+              <div className="flex items-center gap-1 sm:gap-1.5 shrink-0 ml-auto">
+                {/* Ranking / Leaderboard button */}
+                <button
+                  onClick={() => {
+                    setShowRankingModal(true);
+                    sounds.playTick(800);
+                  }}
+                  className="wii-btn-yellow px-2.5 py-1 rounded-full text-xs font-black flex items-center gap-1 shadow-xs active:scale-95 cursor-pointer whitespace-nowrap"
+                  title="Bekijk huidige ranglijst"
+                >
+                  <Trophy className="w-3.5 h-3.5" />
+                  <span className="hidden xs:inline">Ranglijst</span>
+                </button>
 
-          return (
-            <div
-              key={player.id}
-              className="w-full wii-card rounded-2xl px-3 py-1.5 sm:py-2 flex items-center justify-between border-2 border-white shadow-xs transition-all"
-            >
-              {/* Left Column: Player Color Indicator & Name (Inline Editable) */}
-              <div className="flex items-center gap-2 flex-1 min-w-0 pr-2">
-                {(() => {
-                  const mii = getMiiForPlayer(player.name);
-                  return mii ? (
-                    <div className="w-6 h-6 rounded-full overflow-hidden bg-slate-100 border border-slate-300 shrink-0">
-                      <MiiFace avatar={mii} size={24} />
-                    </div>
-                  ) : (
-                    <div
-                      className="w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full border border-white shadow-2xs shrink-0"
-                      style={{ backgroundColor: player.color }}
-                    />
-                  );
-                })()}
+                {/* Open Spelers tab button */}
+                <button
+                  onClick={() => {
+                    sounds.playTick(600);
+                    setActiveTab('players');
+                  }}
+                  className="wii-btn-blue px-2.5 py-1 rounded-full text-xs font-bold flex items-center gap-1 shadow-xs active:scale-95 cursor-pointer whitespace-nowrap"
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  <span>Spelers wijzigen</span>
+                </button>
 
-                {isEditingThisPlayer ? (
-                  <div className="flex items-center gap-1 flex-1 min-w-0">
+                {/* Reset scores button */}
+                <button
+                  onClick={() => {
+                    sounds.playTick(500);
+                    setShowResetConfirmModal(true);
+                  }}
+                  className="wii-btn-white w-7 h-7 sm:w-8 sm:h-8 rounded-full text-xs font-bold flex items-center justify-center shadow-xs active:scale-95 text-slate-600 cursor-pointer shrink-0"
+                  title="Reset alle scores"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Target Score Settings */}
+            <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs flex-wrap gap-2">
+              <div className="flex items-center gap-2">
+                <span className="font-bold text-slate-500">Doelscore:</span>
+                {targetScore !== null ? (
+                  <span className="font-black text-sky-700 bg-sky-50 border border-sky-200 px-2 py-0.5 rounded-lg">
+                    {targetScore} pt ({isLowestWins ? 'Laagste wint' : 'Hoogste wint'})
+                  </span>
+                ) : (
+                  <span className="font-semibold text-slate-400">Geen doel ingesteld</span>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                {targetScore === null ? (
+                  <div className="flex items-center gap-1">
                     <input
-                      type="text"
-                      value={editingNameValue}
-                      onChange={e => setEditingNameValue(e.target.value)}
-                      onKeyDown={e => {
-                        if (e.key === 'Enter') handleSaveEdit(player.id);
-                        if (e.key === 'Escape') setEditingId(null);
-                      }}
-                      className="px-2 py-0.5 text-xs sm:text-sm font-bold bg-white rounded-lg border border-sky-300 outline-none w-full max-w-[130px] sm:max-w-[180px]"
-                      autoFocus
+                      type="number"
+                      value={targetScoreInput}
+                      onChange={e => setTargetScoreInput(e.target.value)}
+                      className="w-14 px-1.5 py-0.5 rounded-lg text-xs font-bold text-center border border-slate-200"
+                      placeholder="50"
                     />
                     <button
-                      onClick={() => handleSaveEdit(player.id)}
-                      className="p-1 rounded-md bg-emerald-500 text-white hover:bg-emerald-600 transition-colors cursor-pointer shrink-0"
-                      title="Opslaan"
+                      onClick={() => {
+                        const parsed = parseInt(targetScoreInput, 10);
+                        if (!isNaN(parsed) && parsed > 0) {
+                          setTargetScore(parsed);
+                          sounds.playTick(700);
+                        }
+                      }}
+                      className="px-2 py-0.5 rounded-lg wii-btn-blue text-[11px] font-bold cursor-pointer"
                     >
-                      <Check className="w-3 h-3" />
+                      Instellen
                     </button>
                   </div>
                 ) : (
-                  <div className="flex items-center gap-1.5 min-w-0 group">
-                    <span className="font-extrabold text-slate-800 text-xs sm:text-sm truncate">
-                      {player.name}
-                    </span>
-                    {isLeader && (
-                      <span className="text-xs shrink-0" title="Huidige leider">
-                        👑
-                      </span>
-                    )}
-                    <button
-                      onClick={() => handleStartEdit(player)}
-                      className="opacity-40 hover:opacity-100 p-0.5 text-slate-400 hover:text-sky-600 transition-opacity cursor-pointer shrink-0"
-                      title="Naam aanpassen"
-                    >
-                      <Edit2 className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {/* Right Column: -1 button, Score in Middle, +1 button, Delete */}
-              <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-                {/* Score Controls: Minus Left, Number in Center, Plus Right */}
-                <div className="flex items-center bg-slate-50 border border-slate-200 rounded-xl p-0.5 sm:p-1 shadow-2xs">
-                  {/* -1 Button (Left) */}
                   <button
-                    onClick={() => handleScoreChange(player.id, -1)}
-                    className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 flex items-center justify-center font-black active:scale-90 transition-transform cursor-pointer"
-                    title="-1 punt"
+                    onClick={() => {
+                      setTargetScore(null);
+                      sounds.playTick(500);
+                    }}
+                    className="text-slate-400 hover:text-rose-500 text-[11px] font-bold cursor-pointer"
                   >
-                    <Minus className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.5]" />
-                  </button>
-
-                  {/* Score Number in Middle */}
-                  <div className="w-12 sm:w-14 text-center">
-                    <span className="font-black text-sm sm:text-base text-slate-900 tracking-tight">
-                      {player.score}
-                    </span>
-                  </div>
-
-                  {/* +1 Button (Right) */}
-                  <button
-                    onClick={() => handleScoreChange(player.id, 1)}
-                    className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-600 border border-emerald-200 flex items-center justify-center font-black active:scale-90 transition-transform cursor-pointer"
-                    title="+1 punt"
-                  >
-                    <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.5]" />
-                  </button>
-                </div>
-
-                {/* Remove Player button */}
-                {players.length > 1 && (
-                  <button
-                    onClick={() => handleRemovePlayer(player.id)}
-                    className="p-1 rounded-lg text-slate-300 hover:text-rose-500 hover:bg-rose-50 transition-colors cursor-pointer"
-                    title="Verwijder speler"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    Uitschakelen
                   </button>
                 )}
+
+                <button
+                  onClick={() => {
+                    setIsLowestWins(prev => !prev);
+                    sounds.playTick(600);
+                  }}
+                  className="text-[11px] font-bold text-slate-500 hover:text-slate-800 underline ml-1 cursor-pointer"
+                >
+                  {isLowestWins ? 'Minste = winst' : 'Meeste = winst'}
+                </button>
               </div>
             </div>
-          );
-        })}
-      </div>
+          </div>
+
+          {/* Players List: Thin and Compact Rows */}
+          {players.length === 0 ? (
+            <div className="w-full wii-card rounded-3xl p-6 text-center space-y-3 border-2 border-white">
+              <p className="text-sm font-bold text-slate-500">
+                Nog geen spelers op het scorebord.
+              </p>
+              <button
+                type="button"
+                onClick={() => setActiveTab('players')}
+                className="px-4 py-2 rounded-full wii-btn-blue text-xs font-black cursor-pointer shadow-sm"
+              >
+                Voeg spelers toe →
+              </button>
+            </div>
+          ) : (
+            <div className="w-full space-y-1.5">
+              {players.map(player => {
+                const isLeader = rankedPlayers[0]?.id === player.id && player.score !== 0;
+                const isEditingThisPlayer = editingId === player.id;
+
+                return (
+                  <div
+                    key={player.id}
+                    className="w-full wii-card rounded-2xl px-3 py-1.5 sm:py-2 flex items-center justify-between border-2 border-white shadow-xs transition-all"
+                  >
+                    {/* Left Column: Player Color Indicator & Name (Inline Editable) */}
+                    <div className="flex items-center gap-2 flex-1 min-w-0 pr-2">
+                      {(() => {
+                        const mii = getMiiForPlayer(player.name);
+                        return mii ? (
+                          <div className="w-6 h-6 rounded-full overflow-hidden bg-slate-100 border border-slate-300 shrink-0">
+                            <MiiFace avatar={mii} size={24} />
+                          </div>
+                        ) : (
+                          <div
+                            className="w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full border border-white shadow-2xs shrink-0"
+                            style={{ backgroundColor: player.color }}
+                          />
+                        );
+                      })()}
+
+                      {isEditingThisPlayer ? (
+                        <div className="flex items-center gap-1 flex-1 min-w-0">
+                          <input
+                            type="text"
+                            value={editingNameValue}
+                            onChange={e => setEditingNameValue(e.target.value)}
+                            onKeyDown={e => {
+                              if (e.key === 'Enter') handleSaveEdit(player.id);
+                              if (e.key === 'Escape') setEditingId(null);
+                            }}
+                            className="px-2 py-0.5 text-xs sm:text-sm font-bold bg-white rounded-lg border border-sky-300 outline-none w-full max-w-[130px] sm:max-w-[180px]"
+                            autoFocus
+                          />
+                          <button
+                            onClick={() => handleSaveEdit(player.id)}
+                            className="p-1 rounded-md bg-emerald-500 text-white hover:bg-emerald-600 transition-colors cursor-pointer shrink-0"
+                            title="Opslaan"
+                          >
+                            <Check className="w-3 h-3" />
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-1.5 min-w-0 group">
+                          <span className="font-extrabold text-slate-800 text-xs sm:text-sm truncate">
+                            {player.name}
+                          </span>
+                          {isLeader && (
+                            <span className="text-xs shrink-0" title="Huidige leider">
+                              👑
+                            </span>
+                          )}
+                          <button
+                            onClick={() => handleStartEdit(player)}
+                            className="opacity-40 hover:opacity-100 p-0.5 text-slate-400 hover:text-sky-600 transition-opacity cursor-pointer shrink-0"
+                            title="Naam aanpassen"
+                          >
+                            <Edit2 className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Right Column: -1 button, Score in Middle, +1 button, Delete */}
+                    <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+                      {/* Score Controls: Minus Left, Number in Center, Plus Right */}
+                      <div className="flex items-center bg-slate-50 border border-slate-200 rounded-xl p-0.5 sm:p-1 shadow-2xs">
+                        {/* -1 Button (Left) */}
+                        <button
+                          onClick={() => handleScoreChange(player.id, -1)}
+                          className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 flex items-center justify-center font-black active:scale-90 transition-transform cursor-pointer"
+                          title="-1 punt"
+                        >
+                          <Minus className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.5]" />
+                        </button>
+
+                        {/* Score Number in Middle */}
+                        <div className="w-12 sm:w-14 text-center">
+                          <span className="font-black text-sm sm:text-base text-slate-900 tracking-tight">
+                            {player.score}
+                          </span>
+                        </div>
+
+                        {/* +1 Button (Right) */}
+                        <button
+                          onClick={() => handleScoreChange(player.id, 1)}
+                          className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-600 border border-emerald-200 flex items-center justify-center font-black active:scale-90 transition-transform cursor-pointer"
+                          title="+1 punt"
+                        >
+                          <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.5]" />
+                        </button>
+                      </div>
+
+                      {/* Remove Player button */}
+                      {players.length > 1 && (
+                        <button
+                          onClick={() => handleRemovePlayer(player.id)}
+                          className="p-1 rounded-lg text-slate-300 hover:text-rose-500 hover:bg-rose-50 transition-colors cursor-pointer"
+                          title="Verwijder speler"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </>
+      )}
 
       {/* Reset Confirmation Modal (100% reliable, never blocked) */}
       {showResetConfirmModal && (

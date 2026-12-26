@@ -1,6 +1,6 @@
-import { useState, useEffect, useRef, lazy, Suspense, type ReactNode } from 'react';
+import { Component, useState, useEffect, useRef, lazy, Suspense, type ComponentType, type ReactNode } from 'react';
 import { GameState, PubItem, DrinkItem, ChallengeItem, Player, Team, Round, HistoricalGame, CourseTemplate, SubAppId } from './types';
-import { loadGameState, saveGameState, clearGameProgress, saveGameToHistory, saveRememberedPlayers, loadTemplates, saveTemplates } from './utils/storage';
+import { loadGameState, saveGameState, saveGameToHistory, saveRememberedPlayers, loadTemplates, saveTemplates } from './utils/storage';
 import { checkForSharedRouteInUrl, clearRouteParamFromUrl } from './utils/routeSharing';
 import { checkForSharedWheelInUrl } from './utils/wheelSharing';
 import { Header } from './components/Header';
@@ -11,34 +11,81 @@ import { BootSplash } from './components/WiiHub/BootSplash';
 import { sounds } from './utils/audio';
 import wiiGolfBg from './assets/wii_golf_bg.jpg';
 
+const CHUNK_RELOAD_KEY = 'speltv_chunk_reload_at';
+
+/**
+ * Laadt een kanaal-module met automatische retry bij tijdelijke netwerk-/serverfouten
+ * (zoals 'text/html' MIME-fouten na een serverherstart) en éénmalige veilige herlaad-fallback.
+ */
+function lazyWithRetry<T extends ComponentType<any>>(
+  importer: () => Promise<{ default: T }>,
+) {
+  return lazy(async () => {
+    const delays = [350, 900];
+    let lastError: unknown;
+
+    for (let attempt = 0; attempt <= delays.length; attempt++) {
+      try {
+        const mod = await importer();
+        try {
+          sessionStorage.removeItem(CHUNK_RELOAD_KEY);
+        } catch {
+          // ignore
+        }
+        return mod;
+      } catch (err) {
+        lastError = err;
+        if (attempt < delays.length) {
+          await new Promise(resolve => setTimeout(resolve, delays[attempt]));
+        }
+      }
+    }
+
+    try {
+      const now = Date.now();
+      const lastReload = Number(sessionStorage.getItem(CHUNK_RELOAD_KEY) || '0');
+      if (!lastReload || now - lastReload > 15000) {
+        sessionStorage.setItem(CHUNK_RELOAD_KEY, String(now));
+        window.location.reload();
+        return new Promise<{ default: T }>(() => {});
+      }
+    } catch {
+      // ignore
+    }
+
+    throw lastError;
+  });
+}
+
 // Elk kanaal wordt pas gedownload op het moment dat je het voor het eerst opent.
 // Zo start het menu snel en draaien er geen spellen onzichtbaar op de achtergrond.
-const HomeScreen = lazy(() => import('./components/HomeScreen').then(m => ({ default: m.HomeScreen })));
-const TeamSetupScreen = lazy(() => import('./components/TeamSetupScreen').then(m => ({ default: m.TeamSetupScreen })));
-const ActiveGameScreen = lazy(() => import('./components/ActiveGameScreen').then(m => ({ default: m.ActiveGameScreen })));
-const PostGameScreen = lazy(() => import('./components/PostGameScreen').then(m => ({ default: m.PostGameScreen })));
-const ChwaziApp = lazy(() => import('./components/Chwazi/ChwaziApp').then(m => ({ default: m.ChwaziApp })));
-const RollingDiceApp = lazy(() => import('./components/Dice/RollingDiceApp').then(m => ({ default: m.RollingDiceApp })));
-const ScoreKeeperApp = lazy(() => import('./components/ScoreKeeper/ScoreKeeperApp').then(m => ({ default: m.ScoreKeeperApp })));
-const SpinningWheelApp = lazy(() => import('./components/Wheel/SpinningWheelApp').then(m => ({ default: m.SpinningWheelApp })));
-const SlabakkenApp = lazy(() => import('./components/Slabakken/SlabakkenApp').then(m => ({ default: m.SlabakkenApp })));
-const TeamMakerApp = lazy(() => import('./components/TeamMaker/TeamMakerApp').then(m => ({ default: m.TeamMakerApp })));
-const TournamentApp = lazy(() => import('./components/Tournament/TournamentApp').then(m => ({ default: m.TournamentApp })));
-const CrocodileApp = lazy(() => import('./components/Crocodile/CrocodileApp').then(m => ({ default: m.CrocodileApp })));
-const BombApp = lazy(() => import('./components/Bomb/BombApp').then(m => ({ default: m.BombApp })));
-const CamelRaceApp = lazy(() => import('./components/CamelRace/CamelRaceApp').then(m => ({ default: m.CamelRaceApp })));
-const CardCatalogApp = lazy(() => import('./components/CardCatalog/CardCatalogApp').then(m => ({ default: m.CardCatalogApp })));
-const BoerZoektVrouwApp = lazy(() => import('./components/BoerZoektVrouw/BoerZoektVrouwApp').then(m => ({ default: m.BoerZoektVrouwApp })));
-const MiiMakerApp = lazy(() => import('./components/MiiMaker/MiiMakerApp').then(m => ({ default: m.MiiMakerApp })));
-const ThirtySecondsApp = lazy(() => import('./components/ThirtySeconds/ThirtySecondsApp').then(m => ({ default: m.ThirtySecondsApp })));
-const WieIsApp = lazy(() => import('./components/WieIs/WieIsApp').then(m => ({ default: m.WieIsApp })));
-const OpJeKopApp = lazy(() => import('./components/OpJeKop/OpJeKopApp').then(m => ({ default: m.OpJeKopApp })));
-const SnelsteVingerApp = lazy(() => import('./components/SnelsteVinger/SnelsteVingerApp').then(m => ({ default: m.SnelsteVingerApp })));
-const HogerLagerApp = lazy(() => import('./components/HogerLager/HogerLagerApp').then(m => ({ default: m.HogerLagerApp })));
-const NooitApp = lazy(() => import('./components/Nooit/NooitApp').then(m => ({ default: m.NooitApp })));
-const UndercoverApp = lazy(() => import('./components/Undercover/UndercoverApp').then(m => ({ default: m.UndercoverApp })));
-const GoudmijnenApp = lazy(() => import('./components/Goudmijnen/GoudmijnenApp').then(m => ({ default: m.GoudmijnenApp })));
-const SpectrumApp = lazy(() => import('./components/Spectrum/SpectrumApp').then(m => ({ default: m.SpectrumApp })));
+const HomeScreen = lazyWithRetry(() => import('./components/HomeScreen').then(m => ({ default: m.HomeScreen })));
+const TeamSetupScreen = lazyWithRetry(() => import('./components/TeamSetupScreen').then(m => ({ default: m.TeamSetupScreen })));
+const ActiveGameScreen = lazyWithRetry(() => import('./components/ActiveGameScreen').then(m => ({ default: m.ActiveGameScreen })));
+const PostGameScreen = lazyWithRetry(() => import('./components/PostGameScreen').then(m => ({ default: m.PostGameScreen })));
+const ChwaziApp = lazyWithRetry(() => import('./components/Chwazi/ChwaziApp').then(m => ({ default: m.ChwaziApp })));
+const RollingDiceApp = lazyWithRetry(() => import('./components/Dice/RollingDiceApp').then(m => ({ default: m.RollingDiceApp })));
+const ScoreKeeperApp = lazyWithRetry(() => import('./components/ScoreKeeper/ScoreKeeperApp').then(m => ({ default: m.ScoreKeeperApp })));
+const SpinningWheelApp = lazyWithRetry(() => import('./components/Wheel/SpinningWheelApp').then(m => ({ default: m.SpinningWheelApp })));
+const SlabakkenApp = lazyWithRetry(() => import('./components/Slabakken/SlabakkenApp').then(m => ({ default: m.SlabakkenApp })));
+const TeamMakerApp = lazyWithRetry(() => import('./components/TeamMaker/TeamMakerApp').then(m => ({ default: m.TeamMakerApp })));
+const TournamentApp = lazyWithRetry(() => import('./components/Tournament/TournamentApp').then(m => ({ default: m.TournamentApp })));
+const CrocodileApp = lazyWithRetry(() => import('./components/Crocodile/CrocodileApp').then(m => ({ default: m.CrocodileApp })));
+const BombApp = lazyWithRetry(() => import('./components/Bomb/BombApp').then(m => ({ default: m.BombApp })));
+const CamelRaceApp = lazyWithRetry(() => import('./components/CamelRace/CamelRaceApp').then(m => ({ default: m.CamelRaceApp })));
+const CardCatalogApp = lazyWithRetry(() => import('./components/CardCatalog/CardCatalogApp').then(m => ({ default: m.CardCatalogApp })));
+const BoerZoektVrouwApp = lazyWithRetry(() => import('./components/BoerZoektVrouw/BoerZoektVrouwApp').then(m => ({ default: m.BoerZoektVrouwApp })));
+const MiiMakerApp = lazyWithRetry(() => import('./components/MiiMaker/MiiMakerApp').then(m => ({ default: m.MiiMakerApp })));
+const ThirtySecondsApp = lazyWithRetry(() => import('./components/ThirtySeconds/ThirtySecondsApp').then(m => ({ default: m.ThirtySecondsApp })));
+const WieIsApp = lazyWithRetry(() => import('./components/WieIs/WieIsApp').then(m => ({ default: m.WieIsApp })));
+const OpJeKopApp = lazyWithRetry(() => import('./components/OpJeKop/OpJeKopApp').then(m => ({ default: m.OpJeKopApp })));
+const SnelsteVingerApp = lazyWithRetry(() => import('./components/SnelsteVinger/SnelsteVingerApp').then(m => ({ default: m.SnelsteVingerApp })));
+const HogerLagerApp = lazyWithRetry(() => import('./components/HogerLager/HogerLagerApp').then(m => ({ default: m.HogerLagerApp })));
+const NooitApp = lazyWithRetry(() => import('./components/Nooit/NooitApp').then(m => ({ default: m.NooitApp })));
+const UndercoverApp = lazyWithRetry(() => import('./components/Undercover/UndercoverApp').then(m => ({ default: m.UndercoverApp })));
+const GoudmijnenApp = lazyWithRetry(() => import('./components/Goudmijnen/GoudmijnenApp').then(m => ({ default: m.GoudmijnenApp })));
+const SpectrumApp = lazyWithRetry(() => import('./components/Spectrum/SpectrumApp').then(m => ({ default: m.SpectrumApp })));
+const WieBenIkApp = lazyWithRetry(() => import('./components/WieBenIk/WieBenIkApp').then(m => ({ default: m.WieBenIkApp })));
 
 /** Kort laadscherm terwijl een kanaal wordt opgehaald (verschijnt pas na een kwart seconde). */
 function ChannelLoading() {
@@ -50,11 +97,65 @@ function ChannelLoading() {
   );
 }
 
+interface ChannelErrorBoundaryProps {
+  children: ReactNode;
+  onGoHome?: () => void;
+}
+
+interface ChannelErrorBoundaryState {
+  hasError: boolean;
+}
+
+class ChannelErrorBoundary extends Component<ChannelErrorBoundaryProps, ChannelErrorBoundaryState> {
+  state: ChannelErrorBoundaryState = { hasError: false };
+
+  static getDerivedStateFromError(): ChannelErrorBoundaryState {
+    return { hasError: true };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="max-w-md mx-auto my-12 p-6 rounded-3xl bg-white border-4 border-slate-200 shadow-2xl text-center space-y-4 text-slate-900">
+          <div className="text-4xl">📺</div>
+          <h2 className="text-lg font-black">Dit kanaal kon niet geladen worden</h2>
+          <p className="text-xs font-bold text-slate-500">
+            Er ging iets mis bij het ophalen van het spel. Laad de pagina opnieuw om verder te spelen.
+          </p>
+          <div className="flex flex-col sm:flex-row gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="flex-1 py-3 px-4 rounded-2xl bg-sky-600 hover:bg-sky-500 text-white font-black text-xs cursor-pointer"
+            >
+              Opnieuw laden
+            </button>
+            {this.props.onGoHome && (
+              <button
+                type="button"
+                onClick={() => {
+                  this.setState({ hasError: false });
+                  this.props.onGoHome?.();
+                }}
+                className="flex-1 py-3 px-4 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs cursor-pointer"
+              >
+                Terug naar menu
+              </button>
+            )}
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 interface ChannelSlotProps {
   /** Is dit kanaal nu in beeld? */
   active: boolean;
   /** Is dit kanaal al eens geopend? Zo ja, dan blijft het bewaard op de achtergrond. */
   visited: boolean;
+  onGoHome?: () => void;
   children: ReactNode;
 }
 
@@ -62,11 +163,13 @@ interface ChannelSlotProps {
  * Laadt een kanaal bij het eerste bezoek en houdt het daarna gemount,
  * zodat een lopend potje bewaard blijft als je even terug gaat naar het menu.
  */
-function ChannelSlot({ active, visited, children }: ChannelSlotProps) {
+function ChannelSlot({ active, visited, onGoHome, children }: ChannelSlotProps) {
   if (!visited) return null;
   return (
     <div className={active ? 'block' : 'hidden'}>
-      <Suspense fallback={active ? <ChannelLoading /> : null}>{children}</Suspense>
+      <ChannelErrorBoundary onGoHome={onGoHome}>
+        <Suspense fallback={active ? <ChannelLoading /> : null}>{children}</Suspense>
+      </ChannelErrorBoundary>
     </div>
   );
 }
@@ -140,6 +243,7 @@ export default function App() {
       NOOIT: '#115e59',
       GOUDMIJNEN: '#181512',
       SPECTRUM: '#0f172a',
+      WIE_BEN_IK: '#0f172a',
     };
 
     const targetColor = themeColors[activeSubApp] || '#f6f8fa';
@@ -381,12 +485,6 @@ export default function App() {
     setJumpToHole(null);
   };
 
-  // Reset entire tournament
-  const handleResetGame = () => {
-    setGameState(prev => clearGameProgress(prev));
-    setJumpToHole(null);
-  };
-
   const handleApplySharedRoute = (template: CourseTemplate) => {
     setGameState(prev => ({
       ...prev,
@@ -429,6 +527,7 @@ export default function App() {
     MII_MAKER: 'Spelers',
     THIRTY_SECONDS: '30 Seconds',
     WIE_IS: 'Wie is?',
+    WIE_BEN_IK: 'Wie ben ik?',
     UNDERCOVER: 'Undercover',
     OP_JE_KOP: 'Op je Kop',
     SNELSTE_VINGER: 'Snelste Vinger',
@@ -480,6 +579,8 @@ export default function App() {
       case 'GOUDMIJNEN':
         return 'bg-[#1a1008] text-amber-50';
       case 'SPECTRUM':
+        return 'bg-[#0f172a] text-slate-100';
+      case 'WIE_BEN_IK':
         return 'bg-[#0f172a] text-slate-100';
       default:
         return 'party-menu-bg text-slate-800';
@@ -948,6 +1049,26 @@ export default function App() {
         </div>
       )}
 
+      {/* 21. Warm Amber & Midnight Slate Background for Wie ben ik? */}
+      {activeSubApp === 'WIE_BEN_IK' && (
+        <div
+          className="fixed inset-0 pointer-events-none z-0 overflow-hidden"
+          style={{
+            backgroundColor: '#0f172a',
+          }}
+          aria-hidden="true"
+        >
+          <div
+            className="absolute inset-0"
+            style={{
+              background: `radial-gradient(circle at 50% 10%, rgba(245, 158, 11, 0.22) 0%, transparent 50%),
+                           radial-gradient(circle at 85% 85%, rgba(16, 185, 129, 0.14) 0%, transparent 45%),
+                           linear-gradient(180deg, #0f172a 0%, #1e293b 55%, #020617 100%)`,
+            }}
+          />
+        </div>
+      )}
+
       {/* Header Navigation */}
       {activeSubApp === 'PUB_GOLF' ? (
         <Header onBackToWiiMenu={() => setActiveSubApp('HUB')} />
@@ -974,12 +1095,13 @@ export default function App() {
         )}
 
         {/* Chwazi Finger Chooser */}
-        <ChannelSlot active={activeSubApp === 'CHWAZI'} visited={isVisited('CHWAZI')}>
+        <ChannelSlot onGoHome={() => setActiveSubApp('HUB')} active={activeSubApp === 'CHWAZI'} visited={isVisited('CHWAZI')}>
           <ChwaziApp />
         </ChannelSlot>
 
         {/* Rolling Dice & Getal Generator */}
         <ChannelSlot
+          onGoHome={() => setActiveSubApp('HUB')}
           active={activeSubApp === 'DICE' || activeSubApp === 'RNG'}
           visited={isVisited('DICE', 'RNG')}
         >
@@ -987,109 +1109,115 @@ export default function App() {
         </ChannelSlot>
 
         {/* General Party Score Keeper */}
-        <ChannelSlot active={activeSubApp === 'SCORE_KEEPER'} visited={isVisited('SCORE_KEEPER')}>
+        <ChannelSlot onGoHome={() => setActiveSubApp('HUB')} active={activeSubApp === 'SCORE_KEEPER'} visited={isVisited('SCORE_KEEPER')}>
           <ScoreKeeperApp />
         </ChannelSlot>
 
         {/* Custom Spinning Wheel */}
-        <ChannelSlot active={activeSubApp === 'WHEEL'} visited={isVisited('WHEEL')}>
+        <ChannelSlot onGoHome={() => setActiveSubApp('HUB')} active={activeSubApp === 'WHEEL'} visited={isVisited('WHEEL')}>
           <SpinningWheelApp />
         </ChannelSlot>
 
         {/* Het Slabakken Spel (Pannenspel / Times Up) */}
-        <ChannelSlot active={activeSubApp === 'SLABAKKEN'} visited={isVisited('SLABAKKEN')}>
+        <ChannelSlot onGoHome={() => setActiveSubApp('HUB')} active={activeSubApp === 'SLABAKKEN'} visited={isVisited('SLABAKKEN')}>
           <SlabakkenApp />
         </ChannelSlot>
 
         {/* Team Maker (Random teams direct of via radje) */}
-        <ChannelSlot active={activeSubApp === 'TEAM_MAKER'} visited={isVisited('TEAM_MAKER')}>
+        <ChannelSlot onGoHome={() => setActiveSubApp('HUB')} active={activeSubApp === 'TEAM_MAKER'} visited={isVisited('TEAM_MAKER')}>
           <TeamMakerApp />
         </ChannelSlot>
 
         {/* Toernooi Manager (Knockout schema & wedstrijden) */}
-        <ChannelSlot active={activeSubApp === 'TOURNAMENT'} visited={isVisited('TOURNAMENT')}>
+        <ChannelSlot onGoHome={() => setActiveSubApp('HUB')} active={activeSubApp === 'TOURNAMENT'} visited={isVisited('TOURNAMENT')}>
           <TournamentApp />
         </ChannelSlot>
 
         {/* Bijtende Krokodil (Crocodile Dentist party roulette) */}
-        <ChannelSlot active={activeSubApp === 'CROCODILE'} visited={isVisited('CROCODILE')}>
+        <ChannelSlot onGoHome={() => setActiveSubApp('HUB')} active={activeSubApp === 'CROCODILE'} visited={isVisited('CROCODILE')}>
           <CrocodileApp />
         </ChannelSlot>
 
         {/* Tikkende Bom (Bomb Defusal Hot Potato) */}
-        <ChannelSlot active={activeSubApp === 'BOMB'} visited={isVisited('BOMB')}>
+        <ChannelSlot onGoHome={() => setActiveSubApp('HUB')} active={activeSubApp === 'BOMB'} visited={isVisited('BOMB')}>
           <BombApp />
         </ChannelSlot>
 
         {/* Woestijn Kamelenrace (Camel Derby Race & Betting) */}
-        <ChannelSlot active={activeSubApp === 'CAMEL_RACE'} visited={isVisited('CAMEL_RACE')}>
+        <ChannelSlot onGoHome={() => setActiveSubApp('HUB')} active={activeSubApp === 'CAMEL_RACE'} visited={isVisited('CAMEL_RACE')}>
           <CamelRaceApp />
         </ChannelSlot>
 
         {/* De Kaartspel Catalogus (Bookshelf & Rules Archive) */}
-        <ChannelSlot active={activeSubApp === 'CARD_CATALOG'} visited={isVisited('CARD_CATALOG')}>
+        <ChannelSlot onGoHome={() => setActiveSubApp('HUB')} active={activeSubApp === 'CARD_CATALOG'} visited={isVisited('CARD_CATALOG')}>
           <CardCatalogApp />
         </ChannelSlot>
 
         {/* Boer zoekt Vrouw Drankspel */}
-        <ChannelSlot active={activeSubApp === 'BOER_ZOEKT_VROUW'} visited={isVisited('BOER_ZOEKT_VROUW')}>
+        <ChannelSlot onGoHome={() => setActiveSubApp('HUB')} active={activeSubApp === 'BOER_ZOEKT_VROUW'} visited={isVisited('BOER_ZOEKT_VROUW')}>
           <BoerZoektVrouwApp />
         </ChannelSlot>
 
         {/* Mii Maker Channel */}
-        <ChannelSlot active={activeSubApp === 'MII_MAKER'} visited={isVisited('MII_MAKER')}>
+        <ChannelSlot onGoHome={() => setActiveSubApp('HUB')} active={activeSubApp === 'MII_MAKER'} visited={isVisited('MII_MAKER')}>
           <MiiMakerApp />
         </ChannelSlot>
 
         {/* 30 Seconds Channel */}
-        <ChannelSlot active={activeSubApp === 'THIRTY_SECONDS'} visited={isVisited('THIRTY_SECONDS')}>
+        <ChannelSlot onGoHome={() => setActiveSubApp('HUB')} active={activeSubApp === 'THIRTY_SECONDS'} visited={isVisited('THIRTY_SECONDS')}>
           <ThirtySecondsApp isCurrentApp={activeSubApp === 'THIRTY_SECONDS'} />
         </ChannelSlot>
 
         {/* Wie is? Most Likely To Ticking Bomb Channel */}
-        <ChannelSlot active={activeSubApp === 'WIE_IS'} visited={isVisited('WIE_IS')}>
+        <ChannelSlot onGoHome={() => setActiveSubApp('HUB')} active={activeSubApp === 'WIE_IS'} visited={isVisited('WIE_IS')}>
           <WieIsApp isCurrentApp={activeSubApp === 'WIE_IS'} />
         </ChannelSlot>
 
         {/* Op je Kop (woord op je voorhoofd, kantelen voor goed of pas) */}
-        <ChannelSlot active={activeSubApp === 'OP_JE_KOP'} visited={isVisited('OP_JE_KOP')}>
+        <ChannelSlot onGoHome={() => setActiveSubApp('HUB')} active={activeSubApp === 'OP_JE_KOP'} visited={isVisited('OP_JE_KOP')}>
           <OpJeKopApp isCurrentApp={activeSubApp === 'OP_JE_KOP'} />
         </ChannelSlot>
 
 
         {/* Snelste Vinger (reactieduel voor 2 tot 4 spelers op één scherm) */}
-        <ChannelSlot active={activeSubApp === 'SNELSTE_VINGER'} visited={isVisited('SNELSTE_VINGER')}>
+        <ChannelSlot onGoHome={() => setActiveSubApp('HUB')} active={activeSubApp === 'SNELSTE_VINGER'} visited={isVisited('SNELSTE_VINGER')}>
           <SnelsteVingerApp isCurrentApp={activeSubApp === 'SNELSTE_VINGER'} />
         </ChannelSlot>
 
         {/* Hoger of Lager (kaartspel met een pot die steeds verder oploopt) */}
-        <ChannelSlot active={activeSubApp === 'HOGER_LAGER'} visited={isVisited('HOGER_LAGER')}>
+        <ChannelSlot onGoHome={() => setActiveSubApp('HUB')} active={activeSubApp === 'HOGER_LAGER'} visited={isVisited('HOGER_LAGER')}>
           <HogerLagerApp />
         </ChannelSlot>
 
         {/* Ik heb nog nooit (stellingen van gezellig tot pittig) */}
-        <ChannelSlot active={activeSubApp === 'NOOIT'} visited={isVisited('NOOIT')}>
+        <ChannelSlot onGoHome={() => setActiveSubApp('HUB')} active={activeSubApp === 'NOOIT'} visited={isVisited('NOOIT')}>
           <NooitApp />
         </ChannelSlot>
 
         {/* Undercover Secret Alien Word Game Channel */}
-        <ChannelSlot active={activeSubApp === 'UNDERCOVER'} visited={isVisited('UNDERCOVER')}>
+        <ChannelSlot onGoHome={() => setActiveSubApp('HUB')} active={activeSubApp === 'UNDERCOVER'} visited={isVisited('UNDERCOVER')}>
           <UndercoverApp />
         </ChannelSlot>
 
         {/* Goudmijnen (6x6 XY mijnveld met dynamiet, dobbelstenen en hakken naar goud of kool) */}
-        <ChannelSlot active={activeSubApp === 'GOUDMIJNEN'} visited={isVisited('GOUDMIJNEN')}>
+        <ChannelSlot onGoHome={() => setActiveSubApp('HUB')} active={activeSubApp === 'GOUDMIJNEN'} visited={isVisited('GOUDMIJNEN')}>
           <GoudmijnenApp />
         </ChannelSlot>
 
         {/* Spectrum (halve cirkel schaal, geheime doelzone, hintgever en wijzer draaien) */}
-        <ChannelSlot active={activeSubApp === 'SPECTRUM'} visited={isVisited('SPECTRUM')}>
+        <ChannelSlot onGoHome={() => setActiveSubApp('HUB')} active={activeSubApp === 'SPECTRUM'} visited={isVisited('SPECTRUM')}>
           <SpectrumApp />
+        </ChannelSlot>
+
+        {/* Wie ben ik? (geheime naam op voorhoofd, vragen stellen en hardop raden) */}
+        <ChannelSlot onGoHome={() => setActiveSubApp('HUB')} active={activeSubApp === 'WIE_BEN_IK'} visited={isVisited('WIE_BEN_IK')}>
+          <WieBenIkApp isCurrentApp={activeSubApp === 'WIE_BEN_IK'} />
         </ChannelSlot>
 
         {/* Pub Golf Pro (Active SubApp) */}
         {activeSubApp === 'PUB_GOLF' && (
-          <Suspense fallback={<ChannelLoading />}>
+          <ChannelErrorBoundary onGoHome={() => setActiveSubApp('HUB')}>
+            <Suspense fallback={<ChannelLoading />}>
             {gameState.view === 'home' && (
               <HomeScreen
                 pubs={gameState.pubs}
@@ -1160,6 +1288,7 @@ export default function App() {
               />
             )}
           </Suspense>
+          </ChannelErrorBoundary>
         )}
       </main>
 

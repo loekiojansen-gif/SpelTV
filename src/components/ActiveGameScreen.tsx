@@ -3,11 +3,9 @@ import {
   MapPin,
   Beer,
   Gamepad2,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CheckCircle2,
-  Circle,
   Plus,
   Minus,
   Check,
@@ -16,14 +14,10 @@ import {
   Trophy,
   ArrowRight,
   ListChecks,
-  AlertCircle,
   Users,
   Pencil,
   Trash2,
-  Palette,
   X,
-  Sparkles,
-  Dices,
 } from 'lucide-react';
 import { PubItem, DrinkItem, ChallengeItem, Team, Round } from '../types';
 import { ScoreboardModal } from './ScoreboardModal';
@@ -169,7 +163,6 @@ export function ActiveGameScreen({
     current: '',
     next: '',
   });
-  const [slotShowJackpot, setSlotShowJackpot] = useState(false);
 
   // Subtle sparkle / confetti particles
   const [slotParticles, setSlotParticles] = useState<
@@ -307,8 +300,6 @@ export function ActiveGameScreen({
     return totals;
   }, [teams, rounds, viewingHoleNumber, currentRoundNumber, teamScores]);
 
-  const currentPub = pubs.find((p) => p.id === selectedPubId) || pubs[0];
-  const currentDrink = drinks.find((d) => d.id === selectedDrinkId) || drinks[0];
   const currentChallenge = challenges.find((c) => c.id === selectedChallengeId) || challenges[0];
 
   const isEditingPreviousHole = viewingHoleNumber < currentRoundNumber;
@@ -451,7 +442,6 @@ export function ActiveGameScreen({
     }, 300);
 
     setIsSlotSpinning(true);
-    setSlotShowJackpot(false);
     setSlotParticles([]);
     setSlotReelsSpinning({ pub: true, drink: true, challenge: true });
 
@@ -557,7 +547,6 @@ export function ActiveGameScreen({
       clearInterval(interval);
       setSlotReelsSpinning({ pub: false, drink: false, challenge: false });
       setIsSlotSpinning(false);
-      setSlotShowJackpot(true);
 
       if (targetChallenge) {
         setSelectedChallengeId(targetChallenge.id);
@@ -598,7 +587,6 @@ export function ActiveGameScreen({
       }
 
       setTimeout(() => {
-        setSlotShowJackpot(false);
         setSlotParticles([]);
       }, 2600);
     }, 3300);
@@ -1846,7 +1834,6 @@ export function ActiveGameScreen({
         <ScoreboardModal
           teams={teams}
           rounds={rounds}
-          currentRoundNumber={currentRoundNumber}
           onSelectHole={handleNavigateHole}
           onClose={() => setShowScoreboard(false)}
           onFinishGame={() => {

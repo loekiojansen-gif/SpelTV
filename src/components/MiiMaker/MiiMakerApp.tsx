@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import {
   MiiAvatar,
-  MiiHeadShape,
   MiiHairStyle,
   MiiFacialHair,
   MiiHeadwear,
@@ -22,7 +21,11 @@ import {
   ChevronDown,
   ChevronRight,
   Sparkles,
+  Users,
+  UserCheck,
 } from 'lucide-react';
+import { useSharedPlayers } from '../Shared/hooks';
+import { PlayerRoster } from '../Shared/PlayerRoster';
 
 const SKIN_COLORS = [
   { label: 'Licht perzik', value: '#fed7aa' },
@@ -263,12 +266,29 @@ const DeformControls: React.FC<DeformControlsProps> = ({
 };
 
 export function MiiMakerApp() {
+  const [sharedPlayers, setSharedPlayers] = useSharedPlayers();
+  const [mainTab, setMainTab] = useState<'roster' | 'pleintje'>('roster');
   const [avatars, setAvatars] = useState<MiiAvatar[]>(() => loadMiiAvatars());
   const [editingAvatar, setEditingAvatar] = useState<MiiAvatar | null>(null);
   const [selectedAvatarId, setSelectedAvatarId] = useState<string | null>(null);
   const [editorTab, setEditorTab] = useState<
     'huid' | 'hoofd' | 'haar' | 'ogen' | 'neus' | 'oren' | 'mond' | 'baard' | 'extras' | 'shirt'
   >('huid');
+
+  const isPlayerInRoster = (name: string) =>
+    sharedPlayers.some(p => p.trim().toLowerCase() === name.trim().toLowerCase());
+
+  const togglePlayerInRoster = (name: string) => {
+    const clean = name.trim();
+    if (!clean) return;
+    if (isPlayerInRoster(clean)) {
+      setSharedPlayers(prev => prev.filter(p => p.trim().toLowerCase() !== clean.toLowerCase()));
+      sounds.playTick(450);
+    } else {
+      setSharedPlayers(prev => [...prev, clean]);
+      sounds.playTick(800);
+    }
+  };
 
   // Open editor for new Player
   const handleCreateNew = () => {
@@ -403,6 +423,9 @@ export function MiiMakerApp() {
     };
     const updated = addMiiAvatar(toSave);
     setAvatars(updated);
+    if (!isPlayerInRoster(trimmed)) {
+      setSharedPlayers(prev => [...prev, trimmed]);
+    }
     setEditingAvatar(null);
     sounds.playCheerFanfare();
     confetti({
@@ -415,89 +438,199 @@ export function MiiMakerApp() {
   return (
     <div className="w-full max-w-4xl mx-auto px-3 sm:px-4 pb-14 select-none">
       {/* =========================================================================
-          VIEW 1: SPELERS PLEINTJE / OVERZICHT (When not in editor mode)
+          VIEW 1: SPELERSLIJST VANAVOND + POPPETJES PLEINTJE
          ========================================================================= */}
       {!editingAvatar ? (
         <div className="space-y-4 animate-in fade-in duration-150">
-          {/* Clean Top Action Bar */}
-          <div className="w-full flex items-center justify-between px-1 py-1">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-black px-3 py-1 rounded-full bg-sky-100 text-sky-800 border border-sky-300">
-                Spelers Pleintje ({avatars.length})
-              </span>
+          {/* Sub-tab wisselaar: Spelerslijst vanavond | Poppetjes Pleintje */}
+          <div className="w-full flex items-center justify-between gap-2 flex-wrap px-1 py-1">
+            <div className="inline-flex items-center gap-1 p-1 rounded-2xl bg-white/90 border-2 border-sky-200 shadow-sm">
+              <button
+                type="button"
+                onClick={() => {
+                  sounds.playTick(600);
+                  setMainTab('roster');
+                }}
+                className={`px-3.5 py-2 rounded-xl font-black text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer transition-all whitespace-nowrap ${
+                  mainTab === 'roster'
+                    ? 'bg-sky-500 text-white shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-sky-50'
+                }`}
+              >
+                <Users className="w-4 h-4 shrink-0" />
+                <span>Huidige spelers ({sharedPlayers.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  sounds.playTick(600);
+                  setMainTab('pleintje');
+                }}
+                className={`px-3.5 py-2 rounded-xl font-black text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer transition-all whitespace-nowrap ${
+                  mainTab === 'pleintje'
+                    ? 'bg-sky-500 text-white shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-sky-50'
+                }`}
+              >
+                <Sparkles className="w-4 h-4 shrink-0" />
+                <span>Poppetjes ({avatars.length})</span>
+              </button>
             </div>
 
             <button
               onClick={handleCreateNew}
-              className="wii-btn-blue px-4 py-2 rounded-2xl font-black text-xs sm:text-sm cursor-pointer shadow-md flex items-center gap-2 active:scale-95 transition-all"
+              className="wii-btn-blue px-4 py-2 rounded-2xl font-black text-xs sm:text-sm cursor-pointer shadow-md flex items-center gap-2 active:scale-95 transition-all whitespace-nowrap shrink-0"
             >
               <Plus className="w-4 h-4 stroke-[3]" />
-              <span>Nieuwe Speler Maken</span>
+              <span>Nieuw Poppetje</span>
             </button>
           </div>
 
-          {/* Pleintje Grid displaying all created player avatars */}
-          <div className="w-full wii-card rounded-3xl p-4 sm:p-6 border-2 border-white shadow-sm bg-gradient-to-b from-sky-50/50 via-white to-sky-100/40">
-            {avatars.length === 0 ? (
-              <div className="p-8 text-center text-slate-400 text-sm font-medium border-2 border-dashed border-slate-200 rounded-3xl">
-                Er zijn nog geen spelers gemaakt. Maak er een aan via de knop hierboven!
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-3 sm:gap-4">
-                {avatars.map(avatar => {
-                  const isSelected = selectedAvatarId === avatar.id;
+          {mainTab === 'roster' ? (
+            <div className="space-y-4">
+              <PlayerRoster
+                players={sharedPlayers}
+                onChange={setSharedPlayers}
+                max={32}
+                title="Huidige spelers"
+                hint="Automatisch beschikbaar in alle spellen"
+              />
 
-                  return (
-                    <div
-                      key={avatar.id}
-                      onClick={() => {
-                        sounds.playTick(500);
-                        setSelectedAvatarId(isSelected ? null : avatar.id);
-                      }}
-                      className={`relative flex flex-col items-center p-3 rounded-2xl cursor-pointer transition-all ${
-                        isSelected
-                          ? 'bg-sky-100 border-2 border-sky-400 shadow-md scale-103'
-                          : 'bg-white/80 border border-slate-200/80 hover:bg-white hover:shadow-sm'
-                      }`}
+              {avatars.length > 0 && (
+                <div className="w-full wii-card rounded-3xl p-4 border-2 border-white shadow-sm bg-gradient-to-b from-sky-50/50 via-white to-sky-100/40">
+                  <div className="flex items-center justify-between gap-2 mb-3">
+                    <span className="text-xs font-black uppercase tracking-wider text-slate-600">
+                      Tik op een poppetje om aan/uit te zetten
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setMainTab('pleintje')}
+                      className="text-xs font-black text-sky-600 hover:text-sky-700 cursor-pointer"
                     >
-                      <div className="relative mb-2">
-                        <MiiFace avatar={avatar} size={70} />
-                      </div>
-
-                      <span className="font-black text-xs text-slate-800 text-center truncate max-w-full px-1">
-                        {avatar.name || 'Naamloos'}
-                      </span>
-
-                      {isSelected && (
-                        <div className="flex items-center gap-1.5 mt-2.5">
-                          <button
-                            onClick={e => {
-                              e.stopPropagation();
-                              handleEditPlayer(avatar);
-                            }}
-                            className="p-1.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white cursor-pointer shadow-xs active:scale-95"
-                            title="Bewerken"
+                      Poppetjes bewerken →
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-3 xs:grid-cols-4 sm:grid-cols-6 gap-2.5">
+                    {avatars.map(avatar => {
+                      const active = isPlayerInRoster(avatar.name);
+                      return (
+                        <button
+                          key={avatar.id}
+                          type="button"
+                          onClick={() => togglePlayerInRoster(avatar.name)}
+                          className={`flex flex-col items-center p-2.5 rounded-2xl border-2 cursor-pointer transition-all active:scale-95 ${
+                            active
+                              ? 'bg-emerald-50 border-emerald-400 shadow-sm'
+                              : 'bg-white/80 border-slate-200 hover:border-sky-300 opacity-75 hover:opacity-100'
+                          }`}
+                        >
+                          <MiiFace avatar={avatar} size={54} />
+                          <span className="font-black text-xs text-slate-800 truncate max-w-full mt-1.5">
+                            {avatar.name}
+                          </span>
+                          <span
+                            className={`mt-1 text-[10px] font-black px-2 py-0.5 rounded-full inline-flex items-center gap-0.5 ${
+                              active
+                                ? 'bg-emerald-500 text-white'
+                                : 'bg-slate-200 text-slate-600'
+                            }`}
                           >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={e => {
-                              e.stopPropagation();
-                              handleDeletePlayer(avatar.id);
-                            }}
-                            className="p-1.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-white cursor-pointer shadow-xs active:scale-95"
-                            title="Verwijderen"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                            {active ? (
+                              <>
+                                <UserCheck className="w-2.5 h-2.5" />
+                                <span>Doet mee</span>
+                              </>
+                            ) : (
+                              <span>+ Toevoegen</span>
+                            )}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+            /* Pleintje Grid displaying all created player avatars */
+            <div className="w-full wii-card rounded-3xl p-4 sm:p-6 border-2 border-white shadow-sm bg-gradient-to-b from-sky-50/50 via-white to-sky-100/40">
+              {avatars.length === 0 ? (
+                <div className="p-8 text-center text-slate-400 text-sm font-medium border-2 border-dashed border-slate-200 rounded-3xl">
+                  Er zijn nog geen poppetjes gemaakt. Maak er een aan via de knop hierboven!
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-3 sm:gap-4">
+                  {avatars.map(avatar => {
+                    const isSelected = selectedAvatarId === avatar.id;
+                    const active = isPlayerInRoster(avatar.name);
+
+                    return (
+                      <div
+                        key={avatar.id}
+                        onClick={() => {
+                          sounds.playTick(500);
+                          setSelectedAvatarId(isSelected ? null : avatar.id);
+                        }}
+                        className={`relative flex flex-col items-center p-3 rounded-2xl cursor-pointer transition-all ${
+                          isSelected
+                            ? 'bg-sky-100 border-2 border-sky-400 shadow-md scale-103'
+                            : 'bg-white/80 border border-slate-200/80 hover:bg-white hover:shadow-sm'
+                        }`}
+                      >
+                        <div className="relative mb-2">
+                          <MiiFace avatar={avatar} size={70} />
                         </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+
+                        <span className="font-black text-xs text-slate-800 text-center truncate max-w-full px-1">
+                          {avatar.name || 'Naamloos'}
+                        </span>
+
+                        <button
+                          type="button"
+                          onClick={e => {
+                            e.stopPropagation();
+                            togglePlayerInRoster(avatar.name);
+                          }}
+                          className={`mt-1.5 text-[10px] font-black px-2 py-0.5 rounded-full cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-emerald-500 text-white'
+                              : 'bg-slate-200 hover:bg-sky-100 text-slate-600'
+                          }`}
+                        >
+                          {active ? 'Doet mee ✓' : '+ In lijst'}
+                        </button>
+
+                        {isSelected && (
+                          <div className="flex items-center gap-1.5 mt-2">
+                            <button
+                              onClick={e => {
+                                e.stopPropagation();
+                                handleEditPlayer(avatar);
+                              }}
+                              className="p-1.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white cursor-pointer shadow-xs active:scale-95"
+                              title="Bewerken"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={e => {
+                                e.stopPropagation();
+                                handleDeletePlayer(avatar.id);
+                              }}
+                              className="p-1.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-white cursor-pointer shadow-xs active:scale-95"
+                              title="Verwijderen"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       ) : (
         /* =========================================================================

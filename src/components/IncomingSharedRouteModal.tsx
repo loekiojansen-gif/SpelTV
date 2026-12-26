@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { X, Sparkles, Check, Bookmark, Play, MapPin, Beer, Gamepad2 } from 'lucide-react';
+import { X, Check, Bookmark, Play, MapPin, Beer, Gamepad2 } from 'lucide-react';
 import { CourseTemplate } from '../types';
 import { sounds } from '../utils/audio';
 

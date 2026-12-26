@@ -13,10 +13,17 @@
 
 *, ::before, ::after {
   font-family: 'Plus Jakarta Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Inter', 'Roboto', 'Helvetica Neue', Arial, sans-serif !important;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 body, button, input, select, textarea {
   font-family: 'Plus Jakarta Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Inter', 'Roboto', 'Helvetica Neue', Arial, sans-serif !important;
+}
+
+input, textarea, [contenteditable="true"] {
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 
@@ -159,27 +166,6 @@ select:focus {
   box-shadow: 0 20px 40px -10px rgba(12, 74, 110, 0.35), 0 0 0 1px rgba(186, 230, 253, 0.8);
 }
 
-/* Wii Hole Banner */
-.wii-hole-banner {
-  background: linear-gradient(135deg, #0284c7 0%, #0369a1 50%, #075985 100%);
-  border: 2px solid #38bdf8;
-  box-shadow: 0 4px 12px rgba(2, 132, 199, 0.3);
-}
-
-/* Wii HUD Badge */
-.wii-hud-badge {
-  background: rgba(255, 255, 255, 0.92);
-  border: 1.5px solid #bae6fd;
-  box-shadow: 0 2px 8px rgba(2, 132, 199, 0.12);
-}
-
-/* Wii Sports 3D Golf Ball Bubble */
-.wii-golfball-bubble {
-  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #f8fafc 40%, #e2e8f0 85%, #cbd5e1 100%);
-  border: 2px solid #ffffff;
-  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.22), inset 0 2px 3px rgba(255, 255, 255, 1), inset 0 -2px 4px rgba(100, 116, 139, 0.4);
-  color: #0f172a;
-}
 
 /* Wii Sports Glossy Fairway Green Bubble */
 .wii-bubble-green {
@@ -234,12 +220,6 @@ select:focus {
   transform: rotateX(32deg) scale(0.85);
   transform-origin: bottom center;
   opacity: 0.38;
-}
-
-.reel-cylinder-item-center {
-  transform: rotateX(0deg) scale(1);
-  transform-origin: center center;
-  opacity: 1;
 }
 
 .reel-cylinder-item-bottom {
@@ -327,23 +307,6 @@ select:focus {
   z-index: 15;
 }
 
-/* Static Noise TV Channel Frame */
-.party-noise-frame {
-  position: relative;
-  background: #1e293b;
-  border: 2.5px solid #cbd5e1;
-  border-radius: 1.15rem;
-  box-shadow: 
-    0 4px 10px rgba(15, 23, 42, 0.08),
-    inset 0 2px 4px rgba(0, 0, 0, 0.4);
-  overflow: hidden;
-  transition: all 0.18s ease;
-}
-
-.party-noise-frame:hover {
-  border-color: #94a3b8;
-  transform: scale(1.02);
-}
 
 /* CRT Scanline Overlay */
 .crt-scanlines {
@@ -355,27 +318,6 @@ select:focus {
   pointer-events: none;
 }
 
-/* Digital 7-Segment LCD Clock Look */
-.party-digital-clock {
-  font-family: 'Orbitron', 'Share Tech Mono', 'Courier New', monospace !important;
-  font-weight: 900;
-  letter-spacing: 0.08em;
-  color: #334155;
-  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.9);
-}
-
-/* Authentic Curved Bottom Bar Shelf */
-.party-bottom-shelf {
-  background: linear-gradient(180deg, #f8fafc 0%, #e2e8f0 100%);
-  border-top: 2px solid #ffffff;
-  box-shadow: 0 -4px 14px rgba(15, 23, 42, 0.08);
-}
-
-.party-bottom-arch {
-  border-top: 3.5px solid #00a0e9;
-  background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%);
-  box-shadow: 0 -2px 8px rgba(0, 160, 233, 0.2);
-}
 
 /* Embossed Silver Circular Button */
 .party-round-button {
@@ -410,29 +352,6 @@ select:focus {
   }
 }
 
-@keyframes channelDiceTumble {
-  0%, 100% {
-    transform: rotate(0deg) scale(1);
-  }
-  25% {
-    transform: rotate(-6deg) scale(1.06);
-  }
-  75% {
-    transform: rotate(6deg) scale(0.97);
-  }
-}
-
-@keyframes channelTrophyGleam {
-  0%, 100% {
-    transform: scale(1);
-    filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3));
-  }
-  50% {
-    transform: scale(1.08);
-    filter: drop-shadow(0 0 10px rgba(250, 204, 21, 0.85));
-  }
-}
-
 @keyframes channelWheelSpin {
   from {
     transform: rotate(0deg);
@@ -444,14 +363,6 @@ select:focus {
 
 .animate-channel-float {
   animation: channelIconFloat 4.2s ease-in-out infinite;
-}
-
-.animate-channel-dice {
-  animation: channelDiceTumble 4.5s ease-in-out infinite;
-}
-
-.animate-channel-trophy {
-  animation: channelTrophyGleam 4.5s ease-in-out infinite;
 }
 
 .animate-channel-wheel {
@@ -510,36 +421,6 @@ select:focus {
   animation: chwaziTapDown 2.6s ease-in-out infinite;
 }
 
-/* 30 Seconds Hourglass flip animation */
-@keyframes hourglassFlip {
-  0%, 70% {
-    transform: rotate(0deg);
-  }
-  82%, 100% {
-    transform: rotate(180deg);
-  }
-}
-
-.animate-hourglass-flip {
-  animation: hourglassFlip 5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-  transform-origin: center center;
-}
-
-/* Dual Rolling Dice 3D Tumbling (slower, smoother) */
-@keyframes diceTumbleA {
-  0% {
-    transform: translate(-2px, 0px) rotate(0deg) scale(1);
-  }
-  30% {
-    transform: translate(-5px, -6px) rotate(-25deg) scale(1.08);
-  }
-  65% {
-    transform: translate(0px, 3px) rotate(15deg) scale(0.94);
-  }
-  100% {
-    transform: translate(-2px, 0px) rotate(0deg) scale(1);
-  }
-}
 
 @keyframes diceRollTumbleA {
   0% {
@@ -1017,11 +898,6 @@ select:focus {
   --tw-enter-y: 0.5rem;
 }
 
-.slide-in-from-bottom-6 {
-  --tw-enter-move: enterMove;
-  --tw-enter-y: 1.5rem;
-}
-
 .slide-in-from-top-2 {
   --tw-enter-move: enterMove;
   --tw-enter-y: -0.5rem;
@@ -1118,26 +994,6 @@ select:focus {
   background: #ffffff;
   pointer-events: none;
   animation: channelLaunchFlash 460ms ease-out forwards;
-}
-
-/* Lopende tekstbalk bovenaan het menu */
-@keyframes tickerSwap {
-  0% {
-    opacity: 0;
-    transform: translateY(7px);
-  }
-  12%, 88% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(-7px);
-  }
-}
-
-.hub-ticker-line {
-  animation: tickerSwap 5s ease-in-out both;
 }
 
 /* --- Opstartscherm: een beeldbuis die aanspringt --------------------------- */
@@ -1286,22 +1142,22 @@ select:focus {
 
 @keyframes pickaxeSwing {
   0%, 100% {
-    transform: rotate(-18deg) translateY(0px);
+    transform: rotate(-10deg) translateY(0px);
   }
   42% {
-    transform: rotate(-34deg) translateY(-2px);
+    transform: rotate(-22deg) translateY(-1px);
   }
   58% {
-    transform: rotate(22deg) translateY(2px);
+    transform: rotate(14deg) translateY(1px);
   }
   72% {
-    transform: rotate(-8deg) translateY(0px);
+    transform: rotate(-4deg) translateY(0px);
   }
 }
 
 .animate-pickaxe-swing {
   animation: pickaxeSwing 2.2s ease-in-out infinite;
-  transform-origin: 24% 82%;
+  transform-origin: 24px 50px;
 }
 
 @keyframes spectrumNeedleSweep {
@@ -1351,15 +1207,6 @@ select:focus {
 
 .animate-shake-x {
   animation: shakeX 380ms ease-in-out both;
-}
-
-@keyframes holdFill {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: scaleX(1);
-  }
 }
 
 /* Speelkaart die omdraait (Hoger of Lager) */

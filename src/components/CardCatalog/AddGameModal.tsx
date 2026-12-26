@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { CardGame, CardMeaning } from './types';
-import { X, Plus, Trash2, Sparkles, BookOpen } from 'lucide-react';
+import { X, Plus, Trash2, Sparkles } from 'lucide-react';
 import { sounds } from '../../utils/audio';
 
 interface AddGameModalProps {

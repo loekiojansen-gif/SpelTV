@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { MiiAvatar } from '../../types';
 import { loadMiiAvatars } from '../../utils/storage';
 import { MiiFace } from './MiiFace';
-import { UserCheck, ChevronDown, Plus, Users } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { sounds } from '../../utils/audio';
 
 interface PlayerPickerDropdownProps {
@@ -26,11 +26,12 @@ export const PlayerPickerDropdown: React.FC<PlayerPickerDropdownProps> = ({
   const [avatars, setAvatars] = useState<MiiAvatar[]>(() => loadMiiAvatars());
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  // Refresh avatars when dropdown opens
+  // Refresh avatars when dropdown opens or when avatars change elsewhere
   useEffect(() => {
-    if (isOpen) {
-      setAvatars(loadMiiAvatars());
-    }
+    const refresh = () => setAvatars(loadMiiAvatars());
+    if (isOpen) refresh();
+    window.addEventListener('party_channels_avatars_updated', refresh);
+    return () => window.removeEventListener('party_channels_avatars_updated', refresh);
   }, [isOpen]);
 
   // Click outside listener to close dropdown

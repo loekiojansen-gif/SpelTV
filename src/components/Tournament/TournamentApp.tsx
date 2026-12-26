@@ -1,30 +1,19 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import confetti from 'canvas-confetti';
 import {
   Trophy,
   Users,
-  Plus,
-  Trash2,
   Shuffle,
   RotateCcw,
   Copy,
   Check,
-  ChevronRight,
-  Flame,
-  Award,
   Play,
-  FileText,
-  Sliders,
-  Sparkles,
-  Swords,
   X,
-  ExternalLink,
 } from 'lucide-react';
 import { sounds } from '../../utils/audio';
-import { PlayerPickerDropdown } from '../MiiMaker/PlayerPickerDropdown';
 import { MiiFace } from '../MiiMaker/MiiFace';
-import { loadMiiAvatars } from '../../utils/storage';
-import { MiiAvatar } from '../../types';
+import { useGameReset, useSharedPlayers } from '../Shared/hooks';
+import { PlayerBadge, PlayerRoster, useAvatarLookup } from '../Shared/PlayerRoster';
 
 export interface Participant {
   id: string;
@@ -61,14 +50,13 @@ const DEFAULT_PARTICIPANTS: Participant[] = [
   { id: 'p-8', name: 'Julia' },
 ];
 
-const RANDOM_DUTCH_NAMES = [
-  'Daan', 'Thomas', 'Lars', 'Sophie', 'Bram', 'Emma',
-  'Sem', 'Lucas', 'Julia', 'Finn', 'Tess', 'Milan',
-  'Lieke', 'Thijs', 'Sanne', 'Luuk', 'Eva', 'Stijn',
-];
-
 export function TournamentApp() {
-  // Participants
+  const [sharedPlayers, setSharedPlayers] = useSharedPlayers();
+  const [setupTab, setSetupTab] = useState<'players' | 'bracket'>(() =>
+    sharedPlayers.length >= 2 ? 'bracket' : 'players'
+  );
+
+  // Participants (initialiseer uit gedeelde spelers als die er zijn)
   const [participants, setParticipants] = useState<Participant[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY_TOURNAMENT);
@@ -81,12 +69,11 @@ export function TournamentApp() {
     } catch {
       // fallback
     }
+    if (sharedPlayers.length >= 2) {
+      return sharedPlayers.map((name, idx) => ({ id: `sp-${idx}-${name}`, name }));
+    }
     return DEFAULT_PARTICIPANTS;
   });
-
-  const [inputName, setInputName] = useState('');
-  const [showBatchModal, setShowBatchModal] = useState(false);
-  const [batchText, setBatchText] = useState('');
 
   // Active Tournament State
   const [isTournamentActive, setIsTournamentActive] = useState<boolean>(() => {
@@ -133,19 +120,12 @@ export function TournamentApp() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [showResetConfirmModal, setShowResetConfirmModal] = useState(false);
 
-  const [miiAvatars] = useState<MiiAvatar[]>(() => loadMiiAvatars());
-  const getMiiForPlayer = (name: string): MiiAvatar | undefined => {
-    return miiAvatars.find(m => m.name.toLowerCase() === name.trim().toLowerCase());
-  };
+  const getMiiForPlayer = useAvatarLookup();
 
-  useEffect(() => {
-    const onReset = () => {
-      setShowResetConfirmModal(true);
-      sounds.playTick(500);
-    };
-    window.addEventListener('party_game_reset', onReset);
-    return () => window.removeEventListener('party_game_reset', onReset);
-  }, []);
+  useGameReset('TOURNAMENT', () => {
+    setShowResetConfirmModal(true);
+    sounds.playTick(500);
+  });
 
   // Check if Team Maker has teams available for one-click import
   const [savedTeamsFromMaker, setSavedTeamsFromMaker] = useState<string[]>([]);
@@ -189,66 +169,27 @@ export function TournamentApp() {
   // --------------------------------------------------------------------------
   // Participant Management
   // --------------------------------------------------------------------------
-  const handleAddParticipant = (e?: React.FormEvent, customName?: string) => {
-    if (e) e.preventDefault();
-    const raw = customName !== undefined ? customName : inputName;
-    const trimmed = raw.trim();
-    if (!trimmed) return;
-    if (participants.some(p => p.name.toLowerCase() === trimmed.toLowerCase())) {
-      setToastMessage(`"${trimmed}" staat al in de deelnemerslijst!`);
-      sounds.playTick(400);
-      return;
-    }
-    const newP: Participant = {
-      id: `p-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-      name: trimmed,
-    };
-    setParticipants(prev => [...prev, newP]);
-    if (customName === undefined) setInputName('');
+  const handleRosterChange = (nextNames: string[]) => {
+    setSharedPlayers(nextNames);
+    setParticipants(prev => {
+      const byName = new Map(prev.map(p => [p.name.trim().toLowerCase(), p]));
+      return nextNames.map((name, i) => {
+        const existing = byName.get(name.trim().toLowerCase());
+        return existing ? { ...existing, name } : { id: `p-${Date.now()}-${i}`, name };
+      });
+    });
+  };
+
+  const handleLoadSharedPlayers = () => {
+    if (sharedPlayers.length === 0) return;
+    setParticipants(sharedPlayers.map((name, i) => ({ id: `sp-${Date.now()}-${i}`, name })));
+    setToastMessage(`${sharedPlayers.length} spelers geladen! 👥`);
     sounds.playTick(750);
   };
 
   const handleRemoveParticipant = (id: string) => {
     setParticipants(prev => prev.filter(p => p.id !== id));
     sounds.playTick(500);
-  };
-
-  const handleAddRandomParticipant = () => {
-    const existing = new Set(participants.map(p => p.name.toLowerCase()));
-    const available = RANDOM_DUTCH_NAMES.filter(n => !existing.has(n.toLowerCase()));
-    if (available.length === 0) return;
-    const chosen = available[Math.floor(Math.random() * available.length)];
-    const newP: Participant = {
-      id: `p-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-      name: chosen,
-    };
-    setParticipants(prev => [...prev, newP]);
-    sounds.playTick(800);
-  };
-
-  const handleBatchImport = () => {
-    const rawNames = batchText
-      .split(/[\n,;]+/)
-      .map(n => n.trim())
-      .filter(n => n.length > 0);
-
-    if (rawNames.length === 0) return;
-
-    const newParticipants: Participant[] = rawNames.map((name, i) => ({
-      id: `p-${Date.now()}-${i}`,
-      name,
-    }));
-
-    setParticipants(prev => {
-      const existingNames = new Set(prev.map(p => p.name.toLowerCase()));
-      const filtered = newParticipants.filter(p => !existingNames.has(p.name.toLowerCase()));
-      return [...prev, ...filtered];
-    });
-
-    setBatchText('');
-    setShowBatchModal(false);
-    setToastMessage(`${rawNames.length} deelnemers toegevoegd!`);
-    sounds.playFanfare();
   };
 
   const handleImportFromTeamMaker = () => {
@@ -564,153 +505,172 @@ export function TournamentApp() {
          ========================================================================= */}
       {!isTournamentActive ? (
         <div className="w-full space-y-3.5 animate-in fade-in">
-          {/* Participants Card */}
-          <div className="w-full wii-card rounded-3xl p-3.5 sm:p-4 border-2 border-white">
-            <div className="flex items-center justify-between mb-2.5">
-              <div className="flex items-center gap-1.5">
-                <Users className="w-4 h-4 text-amber-600" />
-                <h3 className="font-black text-slate-800 text-sm sm:text-base">
-                  Deelnemers / Teams ({participants.length})
-                </h3>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <button
-                  onClick={() => setShowBatchModal(true)}
-                  className="text-[11px] font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 px-2.5 py-0.5 rounded-full border border-amber-200 cursor-pointer transition-colors"
-                >
-                  Plak lijst
-                </button>
-                <button
-                  onClick={handleAddRandomParticipant}
-                  className="text-[11px] font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 px-2 py-0.5 rounded-full cursor-pointer transition-colors"
-                >
-                  + Random
-                </button>
-              </div>
-            </div>
+          {/* 2-step setup tabs */}
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-200/80 border border-white/80 shadow-xs">
+            <button
+              type="button"
+              onClick={() => {
+                sounds.playTick(600);
+                setSetupTab('players');
+              }}
+              className={`py-2 px-3 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                setupTab === 'players'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5 text-amber-600" />
+              <span>1. Spelers ({sharedPlayers.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                sounds.playTick(600);
+                setSetupTab('bracket');
+              }}
+              className={`py-2 px-3 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                setupTab === 'bracket'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Trophy className="w-3.5 h-3.5 text-amber-600" />
+              <span>2. Schema ({participants.length})</span>
+            </button>
+          </div>
 
-            {/* Quick Import from Team Maker if teams exist */}
-            {savedTeamsFromMaker.length >= 2 && (
-              <div className="mb-2.5 p-2 rounded-2xl bg-amber-50/90 border border-amber-200 flex items-center justify-between">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-amber-900">
-                  <span>👥</span>
-                  <span>{savedTeamsFromMaker.length} teams gevonden in Team Maker!</span>
-                </div>
-                <button
-                  onClick={handleImportFromTeamMaker}
-                  className="text-[11px] font-black bg-amber-500 hover:bg-amber-600 text-white px-2.5 py-1 rounded-xl shadow-xs transition-colors cursor-pointer"
-                >
-                  Importeer Teams
-                </button>
-              </div>
-            )}
-
-            {/* Input Field */}
-            <form onSubmit={handleAddParticipant} className="flex flex-wrap items-center gap-1.5 mb-2.5">
-              <input
-                type="text"
-                value={inputName}
-                onChange={e => setInputName(e.target.value)}
-                placeholder="Typ speler- of teamnaam en druk op Enter..."
-                className="flex-1 min-w-[140px] px-3 py-1.5 text-xs sm:text-sm font-bold bg-white rounded-xl border border-slate-200 outline-none focus:border-amber-500 transition-colors"
-              />
-              <button
-                type="submit"
-                className="px-3 py-1.5 rounded-xl wii-btn-green text-xs font-black shrink-0 cursor-pointer flex items-center gap-1"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Toevoegen</span>
-              </button>
-              <PlayerPickerDropdown
-                compact
-                existingNames={participants.map(p => p.name)}
-                buttonLabel="Kies Speler"
-                buttonClassName="px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-xs font-bold cursor-pointer transition-colors shadow-2xs"
-                onSelectPlayer={(name) => {
-                  handleAddParticipant(undefined, name);
-                }}
-              />
-            </form>
-
-            {/* Participants Chips */}
-            {participants.length > 0 ? (
-              <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto p-1.5 bg-slate-50 rounded-2xl border border-slate-200">
-                {participants.map((p, idx) => {
-                  const mii = getMiiForPlayer(p.name);
-                  return (
-                    <span
-                      key={p.id}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 shadow-2xs"
-                    >
-                      {mii ? (
-                        <div className="w-4 h-4 rounded-full overflow-hidden bg-white border border-slate-300 shrink-0">
-                          <MiiFace avatar={mii} size={16} />
-                        </div>
-                      ) : (
-                        <span className="w-4 h-4 rounded-full bg-amber-100 text-amber-800 flex items-center justify-center text-[10px] font-black">
-                          {idx + 1}
-                        </span>
-                      )}
-                      <span>{p.name}</span>
+          {setupTab === 'players' ? (
+            <PlayerRoster
+              players={sharedPlayers}
+              onChange={handleRosterChange}
+              min={2}
+              max={32}
+              theme="light"
+              title="Huidige spelers"
+              hint="Worden gebruikt voor het schema"
+              accentButtonClass="bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-700"
+              onProceed={() => setSetupTab('bracket')}
+              proceedLabel="Door naar Toernooischema"
+              proceedButtonClass="bg-amber-500 hover:bg-amber-400 text-slate-950 border-amber-600"
+            />
+          ) : (
+            <>
+              {/* Participants Card */}
+              <div className="w-full wii-card rounded-3xl p-3.5 sm:p-4 border-2 border-white">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                  <div className="flex items-center gap-1.5">
+                    <Trophy className="w-4 h-4 text-amber-600" />
+                    <h3 className="font-black text-slate-800 text-sm sm:text-base">
+                      Loting &amp; Deelnemers ({participants.length})
+                    </h3>
+                  </div>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {sharedPlayers.length > 0 && (
                       <button
-                        onClick={() => handleRemoveParticipant(p.id)}
-                        className="text-slate-300 hover:text-rose-500 font-black cursor-pointer p-0.5"
+                        type="button"
+                        onClick={handleLoadSharedPlayers}
+                        className="text-[11px] font-black text-sky-700 bg-sky-50 hover:bg-sky-100 px-2.5 py-1 rounded-full border border-sky-200 cursor-pointer transition-colors"
                       >
-                        <X className="w-3 h-3" />
+                        Laad Huidige spelers ({sharedPlayers.length})
                       </button>
-                    </span>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="text-center py-5 text-xs font-bold text-slate-400 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
-                Nog geen deelnemers. Voeg minimaal 2 spelers of teams toe.
-              </div>
-            )}
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setSetupTab('players')}
+                      className="text-[11px] font-black text-amber-700 bg-amber-50 hover:bg-amber-100 px-2.5 py-1 rounded-full border border-amber-200 cursor-pointer transition-colors"
+                    >
+                      Spelers aanpassen
+                    </button>
+                  </div>
+                </div>
 
-            {participants.length > 1 && (
-              <div className="flex items-center justify-between mt-2 pt-1.5 border-t border-slate-100">
-                <button
-                  onClick={handleShuffleParticipants}
-                  className="text-xs font-bold text-amber-700 hover:text-amber-800 flex items-center gap-1 cursor-pointer"
-                >
-                  <Shuffle className="w-3.5 h-3.5" />
-                  <span>Willekeurige loting</span>
-                </button>
-                <button
-                  onClick={handleClearAll}
-                  className="text-[10px] font-bold text-slate-400 hover:text-rose-500 cursor-pointer"
-                >
-                  Wis alle deelnemers
-                </button>
+                {/* Quick Import from Team Maker if teams exist */}
+                {savedTeamsFromMaker.length >= 2 && (
+                  <div className="mb-2.5 p-2 rounded-2xl bg-amber-50/90 border border-amber-200 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-amber-900">
+                      <span>👥</span>
+                      <span>{savedTeamsFromMaker.length} teams gevonden in Team Maker!</span>
+                    </div>
+                    <button
+                      onClick={handleImportFromTeamMaker}
+                      className="text-[11px] font-black bg-amber-500 hover:bg-amber-600 text-white px-2.5 py-1 rounded-xl shadow-xs transition-colors cursor-pointer shrink-0"
+                    >
+                      Importeer Teams
+                    </button>
+                  </div>
+                )}
+
+                {/* Participants Chips */}
+                {participants.length > 0 ? (
+                  <div className="flex flex-wrap gap-1.5 max-h-44 overflow-y-auto p-2 bg-slate-50 rounded-2xl border border-slate-200">
+                    {participants.map(p => (
+                      <span
+                        key={p.id}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-slate-200 text-xs font-bold text-slate-700 shadow-2xs"
+                      >
+                        <PlayerBadge name={p.name} avatar={getMiiForPlayer(p.name)} size={20} />
+                        <span>{p.name}</span>
+                        <button
+                          onClick={() => handleRemoveParticipant(p.id)}
+                          className="text-slate-300 hover:text-rose-500 font-black cursor-pointer p-0.5"
+                          aria-label={`${p.name} verwijderen`}
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-center py-5 text-xs font-bold text-slate-400 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
+                    Nog geen deelnemers. Vul spelers in op tab 1 of importeer teams uit Team Maker.
+                  </div>
+                )}
+
+                {participants.length > 1 && (
+                  <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-100">
+                    <button
+                      onClick={handleShuffleParticipants}
+                      className="text-xs font-black text-amber-700 hover:text-amber-800 flex items-center gap-1 cursor-pointer"
+                    >
+                      <Shuffle className="w-3.5 h-3.5" />
+                      <span>Willekeurige loting</span>
+                    </button>
+                    <button
+                      onClick={handleClearAll}
+                      className="text-[11px] font-bold text-slate-400 hover:text-rose-500 cursor-pointer"
+                    >
+                      Wis lijst
+                    </button>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
 
-          {/* Tournament Preview Banner */}
-          <div className="p-3 rounded-2xl bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 text-center text-xs font-bold text-amber-900">
-            ⚔️ <span className="font-black">{participants.length} deelnemers</span> ingeschreven.
-            {participants.length >= 2 && (
-              <span>
-                {' '}
-                Directe knock-out afvalrace over{' '}
-                <span className="font-black text-amber-800">
-                  {Math.ceil(Math.log2(Math.max(2, participants.length)))} rondes
-                </span>{' '}
-                tot aan de finale!
-              </span>
-            )}
-          </div>
+              {/* Tournament Preview Banner */}
+              <div className="p-3 rounded-2xl bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 text-center text-xs font-bold text-amber-900">
+                ⚔️ <span className="font-black">{participants.length} deelnemers</span> ingeschreven.
+                {participants.length >= 2 && (
+                  <span>
+                    {' '}
+                    Directe knock-out afvalrace over{' '}
+                    <span className="font-black text-amber-800">
+                      {Math.ceil(Math.log2(Math.max(2, participants.length)))} rondes
+                    </span>{' '}
+                    tot aan de finale!
+                  </span>
+                )}
+              </div>
 
-          {/* Start Tournament Button */}
-          <button
-            onClick={handleGenerateBracket}
-            disabled={participants.length < 2}
-            className="w-full py-4 rounded-2xl wii-btn-green font-black text-base shadow-xl flex items-center justify-center gap-2 cursor-pointer active:scale-98 transition-transform disabled:opacity-40"
-          >
-            <Play className="w-5 h-5 fill-current" />
-            <span>Genereer Toernooischema! 🚀</span>
-          </button>
+              {/* Start Tournament Button */}
+              <button
+                onClick={handleGenerateBracket}
+                disabled={participants.length < 2}
+                className="w-full py-4 rounded-2xl wii-btn-green font-black text-base shadow-xl flex items-center justify-center gap-2 cursor-pointer active:scale-98 transition-transform disabled:opacity-40"
+              >
+                <Play className="w-5 h-5 fill-current" />
+                <span>Genereer Toernooischema! 🚀</span>
+              </button>
+            </>
+          )}
         </div>
       ) : (
         /* =========================================================================
@@ -854,19 +814,21 @@ export function TournamentApp() {
                                       {match.p1 && !match.isBye && (
                                         <div className="flex items-center gap-0.5 bg-slate-100 px-1 py-0.5 rounded-lg border border-slate-200">
                                           <button
-                                            onClick={() => handleUpdateScore(rIdx, mIdx, 1, 1)}
-                                            className="text-[10px] font-black text-slate-600 hover:text-emerald-600 px-1 cursor-pointer"
+                                            onClick={() => handleUpdateScore(rIdx, mIdx, 1, -1)}
+                                            className="text-[10px] font-black text-slate-500 hover:text-rose-600 px-1.5 py-0.5 cursor-pointer"
+                                            aria-label="Score verlagen"
                                           >
-                                            +
+                                            -
                                           </button>
-                                          <span className="text-xs font-black min-w-[14px] text-center">
+                                          <span className="text-xs font-black min-w-[14px] text-center tabular-nums">
                                             {match.score1 ?? '-'}
                                           </span>
                                           <button
-                                            onClick={() => handleUpdateScore(rIdx, mIdx, 1, -1)}
-                                            className="text-[10px] font-black text-slate-400 hover:text-rose-600 px-1 cursor-pointer"
+                                            onClick={() => handleUpdateScore(rIdx, mIdx, 1, 1)}
+                                            className="text-[10px] font-black text-slate-600 hover:text-emerald-600 px-1.5 py-0.5 cursor-pointer"
+                                            aria-label="Score verhogen"
                                           >
-                                            -
+                                            +
                                           </button>
                                         </div>
                                       )}
@@ -926,19 +888,21 @@ export function TournamentApp() {
                                       {match.p2 && !match.isBye && (
                                         <div className="flex items-center gap-0.5 bg-slate-100 px-1 py-0.5 rounded-lg border border-slate-200">
                                           <button
-                                            onClick={() => handleUpdateScore(rIdx, mIdx, 2, 1)}
-                                            className="text-[10px] font-black text-slate-600 hover:text-emerald-600 px-1 cursor-pointer"
+                                            onClick={() => handleUpdateScore(rIdx, mIdx, 2, -1)}
+                                            className="text-[10px] font-black text-slate-500 hover:text-rose-600 px-1.5 py-0.5 cursor-pointer"
+                                            aria-label="Score verlagen"
                                           >
-                                            +
+                                            -
                                           </button>
-                                          <span className="text-xs font-black min-w-[14px] text-center">
+                                          <span className="text-xs font-black min-w-[14px] text-center tabular-nums">
                                             {match.score2 ?? '-'}
                                           </span>
                                           <button
-                                            onClick={() => handleUpdateScore(rIdx, mIdx, 2, -1)}
-                                            className="text-[10px] font-black text-slate-400 hover:text-rose-600 px-1 cursor-pointer"
+                                            onClick={() => handleUpdateScore(rIdx, mIdx, 2, 1)}
+                                            className="text-[10px] font-black text-slate-600 hover:text-emerald-600 px-1.5 py-0.5 cursor-pointer"
+                                            aria-label="Score verhogen"
                                           >
-                                            -
+                                            +
                                           </button>
                                         </div>
                                       )}
@@ -1021,55 +985,6 @@ export function TournamentApp() {
               <RotateCcw className="w-3 h-3" />
               <span>Nieuw Toernooi Beginnen</span>
             </button>
-          </div>
-        </div>
-      )}
-
-      {/* Batch Paste Modal */}
-      {showBatchModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in">
-          <div className="wii-card rounded-3xl p-5 max-w-sm w-full border-4 border-amber-300 shadow-2xl">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100 mb-3">
-              <div className="flex items-center gap-2">
-                <FileText className="w-5 h-5 text-amber-600" />
-                <h3 className="font-black text-slate-800 text-sm">
-                  Plak Deelnemerslijst
-                </h3>
-              </div>
-              <button
-                onClick={() => setShowBatchModal(false)}
-                className="w-7 h-7 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer"
-              >
-                ×
-              </button>
-            </div>
-
-            <p className="text-xs font-semibold text-slate-500 mb-2">
-              Plak meerdere deelnemers (gescheiden door komma's of op nieuwe regels):
-            </p>
-
-            <textarea
-              value={batchText}
-              onChange={e => setBatchText(e.target.value)}
-              placeholder="Daan, Thomas, Lars, Sophie, Bram, Emma..."
-              rows={5}
-              className="w-full p-2.5 text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl outline-none focus:bg-white focus:border-amber-500 transition-colors mb-3"
-            />
-
-            <div className="flex gap-2">
-              <button
-                onClick={() => setShowBatchModal(false)}
-                className="flex-1 py-2 rounded-xl wii-btn-white text-xs font-bold cursor-pointer"
-              >
-                Annuleren
-              </button>
-              <button
-                onClick={handleBatchImport}
-                className="flex-1 py-2 rounded-xl wii-btn-green text-xs font-black cursor-pointer shadow-md"
-              >
-                Toevoegen
-              </button>
-            </div>
           </div>
         </div>
       )}

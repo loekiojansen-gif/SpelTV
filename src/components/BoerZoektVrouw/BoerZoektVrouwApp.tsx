@@ -1,11 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { sounds } from '../../utils/audio';
 import confetti from 'canvas-confetti';
-import { Users, Clock, ArrowRight, RotateCcw, Sparkles } from 'lucide-react';
-import { loadMiiAvatars, loadRememberedPlayers } from '../../utils/storage';
+import { Clock, ArrowRight, RotateCcw } from 'lucide-react';
 import { MiiFace } from '../MiiMaker/MiiFace';
-import { MiiAvatar } from '../../types';
-import { PlayerPickerDropdown } from '../MiiMaker/PlayerPickerDropdown';
+import { useGameReset, useSharedPlayers } from '../Shared/hooks';
+import { PlayerRoster, useAvatarLookup } from '../Shared/PlayerRoster';
 
 type GamePhase =
   | 'setup'
@@ -16,25 +15,8 @@ type GamePhase =
   | 'guessing'
   | 'result';
 
-const STORAGE_PLAYERS_KEY = 'boer_zoekt_vrouw_saved_players';
-
-const DEFAULT_PLAYERS = ['Daan', 'Sophie', 'Lars', 'Emma', 'Thomas'];
-
 export const BoerZoektVrouwApp: React.FC = () => {
-  const [players, setPlayers] = useState<string[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_PLAYERS_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length >= 3) return parsed;
-      }
-    } catch {
-      // ignore
-    }
-    return DEFAULT_PLAYERS;
-  });
-
-  const [newPlayerName, setNewPlayerName] = useState('');
+  const [players, setPlayers] = useSharedPlayers();
   const [drinkDuration, setDrinkDuration] = useState<number>(8);
   const [phase, setPhase] = useState<GamePhase>('setup');
 
@@ -50,33 +32,14 @@ export const BoerZoektVrouwApp: React.FC = () => {
   const isScratchingRef = useRef<boolean>(false);
   const strokeCountRef = useRef<number>(0);
 
-  // Mii Avatars for quick player picking
-  const [miiAvatars, setMiiAvatars] = useState<MiiAvatar[]>(() => loadMiiAvatars());
+  const getMiiForPlayer = useAvatarLookup();
 
-  // Save players to storage
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_PLAYERS_KEY, JSON.stringify(players));
-    } catch {
-      // ignore
-    }
-  }, [players]);
-
-  const handleAddPlayer = (nameToAdd?: string) => {
-    const raw = nameToAdd !== undefined ? nameToAdd : newPlayerName;
-    const trimmed = raw.trim();
-    if (!trimmed) return;
-    if (players.includes(trimmed)) return;
-    setPlayers([...players, trimmed]);
-    setNewPlayerName('');
-    sounds.playTick(600);
-  };
-
-  const handleRemovePlayer = (name: string) => {
-    if (players.length <= 3) return;
-    setPlayers(players.filter(p => p !== name));
-    sounds.playTick(400);
-  };
+  useGameReset('BOER_ZOEKT_VROUW', () => {
+    setPhase('setup');
+    setSelectedGuess(null);
+    setScratchedDone(false);
+    sounds.playTick(500);
+  });
 
   // Start new round with true unbiased Fisher-Yates random selection
   const handleStartRound = () => {
@@ -281,29 +244,10 @@ export const BoerZoektVrouwApp: React.FC = () => {
     }
   };
 
-  const getMiiForPlayer = (name: string): MiiAvatar | undefined => {
-    return miiAvatars.find(m => m.name.toLowerCase() === name.toLowerCase());
-  };
+  // Submit guess ends above
 
   return (
     <div className="w-full min-h-[calc(100vh-64px)] pb-12 px-3 sm:px-6 max-w-lg mx-auto flex flex-col justify-center items-center select-none">
-      {/* Reset button when round is active */}
-      {phase !== 'setup' && (
-        <div className="w-full flex justify-end mb-2">
-          <button
-            onClick={() => {
-              setPhase('setup');
-              sounds.playTick(500);
-            }}
-            className="px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-black text-xs flex items-center gap-1.5 shadow-md cursor-pointer transition-all active:scale-95 border border-red-700"
-            title="Ronde stoppen en resetten"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Ronde Stoppen</span>
-          </button>
-        </div>
-      )}
-
       {/* PHASE 1: SETUP */}
       {phase === 'setup' && (
         <div className="w-full bg-gradient-to-b from-[#fefce8] via-[#fffbeb] to-[#fef3c7] rounded-3xl p-5 sm:p-7 shadow-2xl border-4 border-amber-600/80 my-auto animate-fadeIn space-y-5 text-amber-950">
@@ -349,72 +293,16 @@ export const BoerZoektVrouwApp: React.FC = () => {
           </div>
 
           {/* Players Input Section */}
-          <div className="space-y-2.5 p-3 rounded-2xl bg-amber-100/70 border border-amber-300/80">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-black uppercase tracking-wider text-amber-800 flex items-center gap-1.5">
-                <Users className="w-3.5 h-3.5 text-amber-700" />
-                Boerderij Spelers ({players.length})
-              </span>
-            </div>
-
-            {/* Add player form + Dropdown */}
-            <div className="flex flex-wrap gap-2">
-              <input
-                type="text"
-                placeholder="Nieuwe speler toevoegen..."
-                value={newPlayerName}
-                onChange={e => setNewPlayerName(e.target.value)}
-                onKeyDown={e => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    handleAddPlayer();
-                  }
-                }}
-                className="flex-1 min-w-[140px] px-3.5 py-2 rounded-xl bg-white border border-amber-300 text-amber-950 placeholder-amber-500/60 focus:outline-none focus:ring-2 focus:ring-amber-500 text-xs font-bold"
-              />
-              <button
-                type="button"
-                onClick={() => handleAddPlayer()}
-                className="px-3 py-2 rounded-xl bg-blue-800 hover:bg-blue-700 text-white font-black text-xs cursor-pointer shadow-sm active:scale-95 transition-all"
-              >
-                + Toevoegen
-              </button>
-              <PlayerPickerDropdown
-                compact
-                existingNames={players}
-                buttonLabel="Kies Speler"
-                buttonClassName="px-2.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-amber-950 font-black text-xs border border-amber-600 shadow-2xs cursor-pointer"
-                onSelectPlayer={(name) => {
-                  handleAddPlayer(name);
-                }}
-              />
-            </div>
-
-            {/* Current Players list */}
-            <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto pt-1">
-              {players.map(p => {
-                const mii = getMiiForPlayer(p);
-                return (
-                  <div
-                    key={p}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 border border-blue-300 text-xs font-black text-blue-950 shadow-2xs"
-                  >
-                    {mii && <MiiFace avatar={mii} size={18} showBorder={false} />}
-                    <span>{p}</span>
-                    {players.length > 3 && (
-                      <button
-                        type="button"
-                        onClick={() => handleRemovePlayer(p)}
-                        className="w-4 h-4 rounded-full hover:bg-rose-200 text-rose-700 flex items-center justify-center cursor-pointer ml-0.5 text-[11px]"
-                      >
-                        ✕
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+          <PlayerRoster
+            players={players}
+            onChange={setPlayers}
+            min={3}
+            max={24}
+            theme="amber"
+            title="Boerderij Spelers"
+            hint="Min. 3 spelers"
+            accentButtonClass="bg-blue-800 hover:bg-blue-700 text-white border-blue-900"
+          />
 
           {/* Start Game Button */}
           <button

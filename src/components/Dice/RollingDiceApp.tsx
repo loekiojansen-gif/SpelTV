@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { sounds } from '../../utils/audio';
-import { Dices, Beer, Target } from 'lucide-react';
+import { Dices } from 'lucide-react';
 import { StandardDice } from './StandardDice';
 import { MexenGame } from './MexenGame';
 import { YahtzeeGame } from './YahtzeeGame';

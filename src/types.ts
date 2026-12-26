@@ -65,7 +65,7 @@ export interface HistoricalGame {
 
 export type GameView = 'home' | 'team-setup' | 'active-game' | 'post-game';
 
-export type SubAppId = 'HUB' | 'PUB_GOLF' | 'CHWAZI' | 'DICE' | 'SCORE_KEEPER' | 'RNG' | 'WHEEL' | 'SLABAKKEN' | 'TEAM_MAKER' | 'TOURNAMENT' | 'CROCODILE' | 'BOMB' | 'CAMEL_RACE' | 'CARD_CATALOG' | 'BOER_ZOEKT_VROUW' | 'MII_MAKER' | 'THIRTY_SECONDS' | 'WIE_IS' | 'UNDERCOVER' | 'OP_JE_KOP' | 'SNELSTE_VINGER' | 'HOGER_LAGER' | 'NOOIT' | 'GOUDMIJNEN' | 'SPECTRUM';
+export type SubAppId = 'HUB' | 'PUB_GOLF' | 'CHWAZI' | 'DICE' | 'SCORE_KEEPER' | 'RNG' | 'WHEEL' | 'SLABAKKEN' | 'TEAM_MAKER' | 'TOURNAMENT' | 'CROCODILE' | 'BOMB' | 'CAMEL_RACE' | 'CARD_CATALOG' | 'BOER_ZOEKT_VROUW' | 'MII_MAKER' | 'THIRTY_SECONDS' | 'WIE_IS' | 'WIE_BEN_IK' | 'UNDERCOVER' | 'OP_JE_KOP' | 'SNELSTE_VINGER' | 'HOGER_LAGER' | 'NOOIT' | 'GOUDMIJNEN' | 'SPECTRUM';
 
 export type MiiHeadShape = 'round' | 'oval' | 'square' | 'triangle' | 'wide' | 'heart';
 export type MiiHairStyle =
@@ -184,13 +184,6 @@ export interface ScoreKeeperPlayer {
   score: number;
   color: string;
   history: number[];
-}
-
-export interface ScoreKeeperRoundEntry {
-  roundNumber: number;
-  deltas: Record<string, number>;
-  timestamp: number;
-  note?: string;
 }
 
 export interface WheelSlice {

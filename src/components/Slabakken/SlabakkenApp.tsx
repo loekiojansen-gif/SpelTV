@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import confetti from 'canvas-confetti';
 import { sounds } from '../../utils/audio';
 import {
@@ -14,22 +14,17 @@ import {
   RotateCcw,
   Users,
   Timer,
-  Plus,
-  Trash2,
   Sparkles,
   ChevronRight,
   Flame,
   AlertCircle,
-  UserPlus,
   CheckCircle2,
   Eye,
   Shuffle,
-  Pencil,
 } from 'lucide-react';
-import { PlayerPickerDropdown } from '../MiiMaker/PlayerPickerDropdown';
-import { MiiFace } from '../MiiMaker/MiiFace';
-import { loadMiiAvatars } from '../../utils/storage';
-import { MiiAvatar } from '../../types';
+import { useGameReset, useSharedPlayers } from '../Shared/hooks';
+import { PlayerRoster } from '../Shared/PlayerRoster';
+import { AssignableTeam, TeamAssigner } from '../Shared/TeamAssigner';
 
 type GamePhase =
   | 'setup'
@@ -57,13 +52,6 @@ const VEGETABLE_TEAM_PRESETS = [
 const INITIAL_TEAMS: Team[] = [
   { id: 'team-1', name: '🍅 Team Tomaat', color: '#dc2626', roundScores: [0, 0, 0] },
   { id: 'team-2', name: '🥒 Team Komkommer', color: '#16a34a', roundScores: [0, 0, 0] },
-];
-
-const INITIAL_PLAYERS: Player[] = [
-  { id: 'p-1', name: 'Lars', teamId: 'team-1' },
-  { id: 'p-2', name: 'Sophie', teamId: 'team-1' },
-  { id: 'p-3', name: 'Tom', teamId: 'team-2' },
-  { id: 'p-4', name: 'Emma', teamId: 'team-2' },
 ];
 
 const ROUND_DETAILS: Record<
@@ -129,17 +117,27 @@ const ROUND_DETAILS: Record<
 const STORAGE_KEY = 'party_channels_slabakken_active_game_v2';
 
 export function SlabakkenApp() {
+  const [sharedPlayers, setSharedPlayers] = useSharedPlayers();
   // Setup State
   const [teams, setTeams] = useState<Team[]>(INITIAL_TEAMS);
-  const [players, setPlayers] = useState<Player[]>(INITIAL_PLAYERS);
+  const [players, setPlayers] = useState<Player[]>(() => {
+    if (sharedPlayers.length > 0) {
+      return sharedPlayers.map((name, i) => ({
+        id: `p-init-${i}`,
+        name,
+        teamId: INITIAL_TEAMS[i % INITIAL_TEAMS.length].id,
+      }));
+    }
+    return [];
+  });
+  const [setupTab, setSetupTab] = useState<'players' | 'teams'>(() =>
+    sharedPlayers.length >= 2 ? 'teams' : 'players'
+  );
   const [selectedCategories, setSelectedCategories] = useState<SlabakkenCategory[]>(
     DEFAULT_CATEGORY_PRESETS.slice(0, 3)
   );
   const [turnDuration, setTurnDuration] = useState<number>(30); // 30, 45, or 60s
   const [customCatName, setCustomCatName] = useState<string>('');
-  const [newPlayerNames, setNewPlayerNames] = useState<Record<string, string>>({});
-  const [editingPlayerId, setEditingPlayerId] = useState<string | null>(null);
-  const [editingPlayerName, setEditingPlayerName] = useState<string>('');
 
   // Active Game State
   const [phase, setPhase] = useState<GamePhase>('setup');
@@ -160,23 +158,13 @@ export function SlabakkenApp() {
   const [activeTeamIndex, setActiveTeamIndex] = useState<number>(0);
   const [teamPlayerTurnIndices, setTeamPlayerTurnIndices] = useState<Record<string, number>>({});
 
-  // Modals
-  const [showRulesModal, setShowRulesModal] = useState<boolean>(false);
+  // Modal
   const [showResetConfirmModal, setShowResetConfirmModal] = useState<boolean>(false);
 
-  const [miiAvatars] = useState<MiiAvatar[]>(() => loadMiiAvatars());
-  const getMiiForPlayer = (name: string): MiiAvatar | undefined => {
-    return miiAvatars.find(m => m.name.toLowerCase() === name.trim().toLowerCase());
-  };
-
-  useEffect(() => {
-    const onReset = () => {
-      setShowResetConfirmModal(true);
-      sounds.playTick(500);
-    };
-    window.addEventListener('party_game_reset', onReset);
-    return () => window.removeEventListener('party_game_reset', onReset);
-  }, []);
+  useGameReset('SLABAKKEN', () => {
+    setShowResetConfirmModal(true);
+    sounds.playTick(500);
+  });
 
   const timerRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -188,7 +176,7 @@ export function SlabakkenApp() {
         const parsed = JSON.parse(saved);
         if (parsed.phase && parsed.phase !== 'setup') {
           setTeams(parsed.teams || INITIAL_TEAMS);
-          setPlayers(parsed.players || INITIAL_PLAYERS);
+          setPlayers(parsed.players || []);
           setSelectedCategories(parsed.selectedCategories || DEFAULT_CATEGORY_PRESETS.slice(0, 3));
           setTurnDuration(parsed.turnDuration || 30);
           setPhase(parsed.phase);
@@ -207,6 +195,16 @@ export function SlabakkenApp() {
       console.error('Failed to restore Slabakken game state:', e);
     }
   }, []);
+
+  // Houd teams/players in setup synchroon als er in sharedPlayers namen verdwijnen
+  useEffect(() => {
+    if (phase !== 'setup') return;
+    const allowed = new Set(sharedPlayers.map(p => p.trim().toLowerCase()));
+    setPlayers(prev => {
+      const filtered = prev.filter(p => allowed.has(p.name.trim().toLowerCase()));
+      return filtered.length === prev.length ? prev : filtered;
+    });
+  }, [phase, sharedPlayers]);
 
   // Save state to localStorage whenever game is in progress
   useEffect(() => {
@@ -342,15 +340,8 @@ export function SlabakkenApp() {
       color: preset.color,
       roundScores: [0, 0, 0],
     };
-    // Default 1 player for the new team
-    const newPlayer: Player = {
-      id: `p-${Date.now()}`,
-      name: `Speler ${players.length + 1}`,
-      teamId: newTeamId,
-    };
 
     setTeams(prev => [...prev, newTeam]);
-    setPlayers(prev => [...prev, newPlayer]);
     sounds.playTick(750);
   };
 
@@ -361,46 +352,36 @@ export function SlabakkenApp() {
     sounds.playTick(500);
   };
 
-  const handleAddPlayer = (teamId: string, customName?: string) => {
-    const nameToAdd = customName !== undefined ? customName.trim() : (newPlayerNames[teamId] || '').trim();
-    const finalName = nameToAdd || `Speler ${players.length + 1}`;
-    const newPlayer: Player = {
-      id: `p-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-      name: finalName,
-      teamId,
-    };
-    setPlayers(prev => [...prev, newPlayer]);
-    if (customName === undefined) {
-      setNewPlayerNames(prev => ({ ...prev, [teamId]: '' }));
-    }
-    sounds.playTick(800);
+  const assignableTeams: AssignableTeam[] = teams.map(t => ({
+    id: t.id,
+    name: t.name,
+    color: t.color,
+    players: players.filter(p => p.teamId === t.id).map(p => p.name),
+  }));
+
+  const handleAssignTeamsChange = (updated: AssignableTeam[]) => {
+    setTeams(prev =>
+      prev.map(t => {
+        const match = updated.find(u => u.id === t.id);
+        return match ? { ...t, name: match.name } : t;
+      })
+    );
+    const nextPlayers: Player[] = [];
+    updated.forEach(team => {
+      team.players.forEach((name, idx) => {
+        const existing = players.find(p => p.name.toLowerCase() === name.toLowerCase());
+        nextPlayers.push({
+          id: existing?.id ?? `p-${team.id}-${Date.now()}-${idx}`,
+          name,
+          teamId: team.id,
+        });
+      });
+    });
+    setPlayers(nextPlayers);
   };
 
-  const handleRemovePlayer = (playerId: string, teamId: string) => {
-    const teamPlayerCount = players.filter(p => p.teamId === teamId).length;
-    if (teamPlayerCount <= 1) return; // Keep at least 1 player per team
-    setPlayers(prev => prev.filter(p => p.id !== playerId));
-    if (editingPlayerId === playerId) {
-      setEditingPlayerId(null);
-    }
-    sounds.playTick(500);
-  };
-
-  const handleStartEditPlayer = (player: Player) => {
-    setEditingPlayerId(player.id);
-    setEditingPlayerName(player.name);
-    sounds.playTick(600);
-  };
-
-  const handleSavePlayerEdit = (playerId: string) => {
-    const trimmed = editingPlayerName.trim();
-    if (trimmed) {
-      setPlayers(prev =>
-        prev.map(p => (p.id === playerId ? { ...p, name: trimmed } : p))
-      );
-    }
-    setEditingPlayerId(null);
-    sounds.playTick(700);
+  const handleRenameTeam = (teamId: string, name: string) => {
+    setTeams(prev => prev.map(t => (t.id === teamId ? { ...t, name } : t)));
   };
 
   const handleToggleCategory = (cat: SlabakkenCategory) => {
@@ -433,15 +414,19 @@ export function SlabakkenApp() {
   // --------------------------------------------------------------------------
   // Pass-and-Play Slip Collection Flow
   // --------------------------------------------------------------------------
+  const hasEmptyTeam = teams.length < 2 || teams.some(t => getPlayersForTeam(t.id).length === 0);
+  const hasBlankTeamName = teams.some(t => t.name.trim().length === 0);
+  const canStartGame =
+    !hasEmptyTeam &&
+    !hasBlankTeamName &&
+    players.length >= 2 &&
+    selectedCategories.length >= 2;
+
   const handleStartPassAndPlay = () => {
-    // Validate that every team has at least 1 player
-    for (const t of teams) {
-      if (getPlayersForTeam(t.id).length === 0) {
-        return;
-      }
+    if (!canStartGame) {
+      sounds.playTick(320);
+      return;
     }
-    if (players.length < 2) return;
-    if (selectedCategories.length < 2) return;
 
     // Reset master slips and start with player index 0
     setMasterSlips([]);
@@ -652,6 +637,12 @@ export function SlabakkenApp() {
   const handleConfirmReset = () => {
     if (timerRef.current) clearInterval(timerRef.current);
     localStorage.removeItem(STORAGE_KEY);
+    setTeams(INITIAL_TEAMS);
+    setPlayers([]);
+    setActiveTeamIndex(0);
+    setTeamPlayerTurnIndices({});
+    setFillPlayerIndex(0);
+    setCurrentInputWords({});
     setPhase('setup');
     setCurrentRound(1);
     setBowlSlips([]);
@@ -677,172 +668,68 @@ export function SlabakkenApp() {
          ========================================================================= */}
       {phase === 'setup' && (
         <div className="w-full space-y-3.5">
-          {/* Teams & Players Configuration */}
-          <div className="w-full bg-emerald-950/85 backdrop-blur-md rounded-3xl p-3.5 sm:p-4 border-2 border-emerald-500/40 shadow-xl text-emerald-100">
-            <div className="flex items-center justify-between mb-3">
-              <div className="flex items-center gap-1.5">
-                <Users className="w-4 h-4 text-emerald-400" />
-                <h3 className="font-black text-white text-sm sm:text-base">
-                  Teams & Spelers ({players.length} spelers totaal)
-                </h3>
-              </div>
-              {teams.length < 6 && (
-                <button
-                  onClick={handleAddTeam}
-                  className="bg-emerald-700/80 hover:bg-emerald-600 text-emerald-100 border border-emerald-400/50 px-2.5 py-1 rounded-full text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Team Toevoegen</span>
-                </button>
-              )}
-            </div>
-
-            <div className="space-y-3">
-              {teams.map((team, tIdx) => {
-                const teamPlayers = getPlayersForTeam(team.id);
-                return (
-                  <div
-                    key={team.id}
-                    className="p-3 rounded-2xl bg-emerald-900/60 border border-emerald-600/40"
-                  >
-                    {/* Team Header */}
-                    <div className="flex items-center gap-2 mb-2 pb-1.5 border-b border-emerald-600/40">
-                      <div
-                        className="w-4 h-4 rounded-full border border-white shadow-xs shrink-0"
-                        style={{ backgroundColor: team.color }}
-                      />
-                      <input
-                        type="text"
-                        value={team.name}
-                        onChange={e => {
-                          const val = e.target.value;
-                          setTeams(prev =>
-                            prev.map(t => (t.id === team.id ? { ...t, name: val } : t))
-                          );
-                        }}
-                        className="flex-1 font-black text-xs sm:text-sm text-slate-950 bg-white/95 px-2.5 py-1 rounded-xl border border-emerald-300 shadow-xs outline-none"
-                        placeholder={`Team ${tIdx + 1}`}
-                      />
-                      <span className="text-[10px] font-bold text-emerald-300">
-                        {teamPlayers.length} {teamPlayers.length === 1 ? 'speler' : 'spelers'}
-                      </span>
-                      {teams.length > 2 && (
-                        <button
-                          onClick={() => handleRemoveTeam(team.id)}
-                          className="text-emerald-300 hover:text-rose-400 p-1 transition-colors cursor-pointer"
-                          title="Verwijder dit team"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </div>
-
-                    {/* Players in this team */}
-                    <div className="space-y-1.5 mb-2.5">
-                      {teamPlayers.map((p, pIdx) => {
-                        const isEditing = editingPlayerId === p.id;
-                        const mii = getMiiForPlayer(p.name);
-                        return (
-                          <div
-                            key={p.id}
-                            className="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-white/95 border border-emerald-300 shadow-xs gap-1.5"
-                          >
-                            <div className="flex items-center gap-2 flex-1 min-w-0">
-                              {mii ? (
-                                <div className="w-5 h-5 rounded-full overflow-hidden bg-slate-100 border border-emerald-400 shrink-0">
-                                  <MiiFace avatar={mii} size={20} />
-                                </div>
-                              ) : (
-                                <span className="w-4 h-4 rounded-full bg-emerald-800 text-emerald-100 flex items-center justify-center text-[10px] font-black shrink-0">
-                                  {pIdx + 1}
-                                </span>
-                              )}
-
-                              {isEditing ? (
-                                <div className="flex items-center gap-1 flex-1 min-w-0">
-                                  <input
-                                    type="text"
-                                    value={editingPlayerName}
-                                    onChange={e => setEditingPlayerName(e.target.value)}
-                                    onKeyDown={e => {
-                                      if (e.key === 'Enter') handleSavePlayerEdit(p.id);
-                                      if (e.key === 'Escape') setEditingPlayerId(null);
-                                    }}
-                                    className="px-2 py-0.5 text-xs font-bold bg-white text-slate-950 rounded-lg border border-emerald-500 outline-none w-full min-w-0"
-                                    autoFocus
-                                  />
-                                  <button
-                                    onClick={() => handleSavePlayerEdit(p.id)}
-                                    className="p-1 rounded-md bg-emerald-600 text-white hover:bg-emerald-700 transition-colors cursor-pointer shrink-0"
-                                    title="Opslaan"
-                                  >
-                                    <Check className="w-3 h-3" />
-                                  </button>
-                                </div>
-                              ) : (
-                                <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                                  <span className="font-black text-slate-900 text-xs truncate">
-                                    {p.name}
-                                  </span>
-                                  <button
-                                    onClick={() => handleStartEditPlayer(p)}
-                                    className="opacity-50 hover:opacity-100 p-0.5 text-slate-400 hover:text-emerald-700 transition-opacity cursor-pointer shrink-0"
-                                    title="Naam aanpassen"
-                                  >
-                                    <Pencil className="w-3 h-3" />
-                                  </button>
-                                </div>
-                              )}
-                            </div>
-
-                            {!isEditing && teamPlayers.length > 1 && (
-                              <button
-                                onClick={() => handleRemovePlayer(p.id, team.id)}
-                                className="text-rose-400 hover:text-rose-600 p-0.5 transition-colors cursor-pointer shrink-0"
-                                title="Verwijder speler"
-                              >
-                                <Trash2 className="w-3 h-3" />
-                              </button>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    {/* Add Player Input + Dropdown from Spelers */}
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <input
-                        type="text"
-                        value={newPlayerNames[team.id] || ''}
-                        onChange={e =>
-                          setNewPlayerNames(prev => ({ ...prev, [team.id]: e.target.value }))
-                        }
-                        onKeyDown={e => e.key === 'Enter' && handleAddPlayer(team.id)}
-                        placeholder="Nieuwe speler toevoegen..."
-                        className="flex-1 min-w-[130px] px-2.5 py-1 text-xs font-bold bg-white/95 rounded-xl border border-emerald-300 text-slate-950 placeholder-slate-400 outline-none shadow-xs"
-                      />
-                      <button
-                        onClick={() => handleAddPlayer(team.id)}
-                        className="px-2.5 py-1 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0 transition-colors shadow-xs"
-                      >
-                        <UserPlus className="w-3 h-3" />
-                        <span>+ Speler</span>
-                      </button>
-                      <PlayerPickerDropdown
-                        compact
-                        existingNames={players.map(pl => pl.name)}
-                        buttonLabel="Speler"
-                        buttonClassName="px-2 py-1 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-emerald-100 border border-emerald-500/50 text-xs font-bold shrink-0 transition-colors cursor-pointer"
-                        onSelectPlayer={(name) => {
-                          handleAddPlayer(team.id, name);
-                        }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+          {/* 2-Tab Setup: 1. Spelers | 2. Teams indelen */}
+          <div className="grid grid-cols-2 gap-2 p-1.5 bg-emerald-950/85 rounded-2xl border-2 border-emerald-500/40">
+            <button
+              type="button"
+              onClick={() => {
+                sounds.playTick(600);
+                setSetupTab('players');
+              }}
+              className={`py-2.5 px-3 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer transition-all whitespace-nowrap ${
+                setupTab === 'players'
+                  ? 'bg-emerald-500 text-slate-950 shadow-sm'
+                  : 'text-emerald-200 hover:text-white hover:bg-emerald-900/60'
+              }`}
+            >
+              <Users className="w-4 h-4 shrink-0" />
+              <span>1. Spelers ({sharedPlayers.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                sounds.playTick(600);
+                setSetupTab('teams');
+              }}
+              className={`py-2.5 px-3 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer transition-all whitespace-nowrap ${
+                setupTab === 'teams'
+                  ? 'bg-amber-400 text-slate-950 shadow-sm'
+                  : 'text-emerald-200 hover:text-white hover:bg-emerald-900/60'
+              }`}
+            >
+              <Shuffle className="w-4 h-4 shrink-0" />
+              <span>2. Teams ({players.length})</span>
+            </button>
           </div>
+
+          {setupTab === 'players' ? (
+            <PlayerRoster
+              players={sharedPlayers}
+              onChange={setSharedPlayers}
+              min={2}
+              max={24}
+              theme="emerald"
+              title="Huidige spelers"
+              hint="Automatisch beschikbaar in alle spellen"
+              accentButtonClass="bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-emerald-300"
+              onProceed={() => setSetupTab('teams')}
+              proceedLabel="Door naar Teams indelen"
+              proceedButtonClass="bg-amber-400 hover:bg-amber-300 text-slate-950 border-amber-200"
+            />
+          ) : (
+            <TeamAssigner
+              allPlayers={sharedPlayers}
+              teams={assignableTeams}
+              onChangeTeams={handleAssignTeamsChange}
+              onRenameTeam={handleRenameTeam}
+              onAddTeam={handleAddTeam}
+              maxTeams={6}
+              onRemoveTeam={handleRemoveTeam}
+              minTeams={2}
+              onGoToPlayersTab={() => setSetupTab('players')}
+              theme="emerald"
+            />
+          )}
 
           {/* Categories Selection */}
           <div className="w-full bg-emerald-950/85 backdrop-blur-md rounded-3xl p-3.5 sm:p-4 border-2 border-emerald-500/40 shadow-xl text-emerald-100">
@@ -942,19 +829,31 @@ export function SlabakkenApp() {
 
           {/* Total briefjes summary banner */}
           <div className="p-3 rounded-2xl bg-emerald-900/80 border border-emerald-500/50 text-center text-xs font-bold text-emerald-100">
-            📊 <span className="font-black">{players.length} spelers</span> ×{' '}
-            <span className="font-black">{selectedCategories.length} categorieën</span> ={' '}
-            <span className="font-black text-emerald-300">
-              {players.length * selectedCategories.length} briefjes
-            </span>{' '}
-            in de slabak!
+            {hasBlankTeamName ? (
+              <span className="text-amber-300 font-black">
+                Geef elk team een geldige naam via &quot;2. Teams&quot; om te kunnen starten.
+              </span>
+            ) : hasEmptyTeam ? (
+              <span className="text-amber-300 font-black">
+                Zet minimaal 1 speler in elk team via &quot;2. Teams&quot; om te kunnen starten.
+              </span>
+            ) : (
+              <>
+                📊 <span className="font-black">{players.length} spelers</span> ×{' '}
+                <span className="font-black">{selectedCategories.length} categorieën</span> ={' '}
+                <span className="font-black text-emerald-300">
+                  {players.length * selectedCategories.length} briefjes
+                </span>{' '}
+                in de slabak!
+              </>
+            )}
           </div>
 
           {/* Start Pass & Play button */}
           <button
             onClick={handleStartPassAndPlay}
-            disabled={players.length < 2 || selectedCategories.length < 2}
-            className="w-full py-4 rounded-2xl wii-btn-green font-black text-sm sm:text-base shadow-xl flex items-center justify-center gap-2 cursor-pointer active:scale-98 transition-transform disabled:opacity-50"
+            disabled={!canStartGame}
+            className="w-full py-4 rounded-2xl wii-btn-green font-black text-sm sm:text-base shadow-xl flex items-center justify-center gap-2 cursor-pointer active:scale-98 transition-transform disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <Play className="w-5 h-5 fill-current" />
             <span>Geef Telefoon Door & Vul Briefjes In!</span>
@@ -1628,74 +1527,8 @@ export function SlabakkenApp() {
       )}
 
       {/* =========================================================================
-          MODALS: Rules & Reset Confirmation
+          MODAL: Reset Confirmation
          ========================================================================= */}
-      {/* Rules Modal */}
-      {showRulesModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in">
-          <div className="wii-card rounded-3xl p-5 max-w-sm w-full border-4 border-emerald-300 shadow-2xl max-h-[85vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-              <div className="flex items-center gap-2">
-                <span className="text-2xl">🥗</span>
-                <h3 className="font-black text-slate-800 text-base">
-                  Spelregels Slabakken
-                </h3>
-              </div>
-              <button
-                onClick={() => setShowRulesModal(false)}
-                className="w-7 h-7 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer"
-              >
-                ×
-              </button>
-            </div>
-
-            <div className="py-3 space-y-3 text-xs text-slate-600">
-              <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200">
-                <p className="font-extrabold text-emerald-950 mb-0.5">
-                  Het Doel van het Spel
-                </p>
-                <p className="text-[11px] leading-relaxed">
-                  Raad samen met je team zoveel mogelijk briefjes uit de slabak binnen 30 seconden per beurt. Het spel bestaat uit 3 rondes met exact dezelfde briefjes!
-                </p>
-              </div>
-
-              <div>
-                <p className="font-black text-slate-800 mb-0.5">
-                  Ronde 1: Omschrijven 🗣️
-                </p>
-                <p className="text-[11px] leading-relaxed text-slate-500">
-                  Leg het begrip uit aan je team. Je mag alles zeggen, behalve het woord zelf of vertalingen. Goed geraden? Pak snel een nieuw briefje!
-                </p>
-              </div>
-
-              <div>
-                <p className="font-black text-slate-800 mb-0.5">
-                  Ronde 2: Uitbeelden 🎭
-                </p>
-                <p className="text-[11px] leading-relaxed text-slate-500">
-                  Alle briefjes gaan weer terug in de kom! Je mag niet praten of geluid maken; alleen uitbeelden met gebaren en bewegingen (zoals Hints).
-                </p>
-              </div>
-
-              <div>
-                <p className="font-black text-slate-800 mb-0.5">
-                  Ronde 3: Eén Woord ☝️
-                </p>
-                <p className="text-[11px] leading-relaxed text-slate-500">
-                  Alle briefjes gaan opnieuw terug in de kom. Je mag nu nog maar ÉÉN enkel woord roepen als hint om je team te helpen!
-                </p>
-              </div>
-            </div>
-
-            <button
-              onClick={() => setShowRulesModal(false)}
-              className="w-full py-2.5 rounded-full wii-btn-blue font-black text-xs shadow-md cursor-pointer mt-1"
-            >
-              Ik snap het!
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* Reset Confirmation Modal */}
       {showResetConfirmModal && (

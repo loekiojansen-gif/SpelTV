@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { X, Share2, Copy, Check, MapPin, Beer, Gamepad2 } from 'lucide-react';
-import { CourseTemplate, PubItem, DrinkItem, ChallengeItem } from '../types';
+import { PubItem, DrinkItem, ChallengeItem } from '../types';
 import { generateShareableUrl } from '../utils/routeSharing';
 import { copyToClipboard } from '../utils/clipboard';
 import { sounds } from '../utils/audio';
@@ -19,7 +19,6 @@ interface ShareRouteModalProps {
 
 export function ShareRouteModal({ isOpen, onClose, route }: ShareRouteModalProps) {
   const [copiedLink, setCopiedLink] = useState(false);
-  const [sharedViaNavigator, setSharedViaNavigator] = useState(false);
 
   const shareUrl = generateShareableUrl(route);
 
@@ -35,9 +34,7 @@ export function ShareRouteModal({ isOpen, onClose, route }: ShareRouteModalProps
           text: `Hier is onze Pub Golf route voor ${route.name}! (${route.pubs.length} cafés, ${route.drinks.length} drankjes, ${route.challenges.length} minigames)`,
           url: shareUrl,
         });
-        setSharedViaNavigator(true);
         sounds.playReveal();
-        setTimeout(() => setSharedViaNavigator(false), 3000);
         return;
       } catch (err) {
         // User cancelled or share failed, fallback to copy

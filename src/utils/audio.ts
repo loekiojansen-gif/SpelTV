@@ -1,5 +1,3 @@
-import { bgmEngine } from './bgmEngine';
-
 /**
  * Web Audio API synthesizer for instant, zero-dependency sound effects.
  * Safe for iOS Safari and mobile Chrome.
@@ -36,7 +34,6 @@ class SoundManager {
     try {
       localStorage.setItem('party_channels_sound_muted', String(muted));
     } catch {}
-    bgmEngine.setMuted(muted);
   }
 
   public getMuted(): boolean {

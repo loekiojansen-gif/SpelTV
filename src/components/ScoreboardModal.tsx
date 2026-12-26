@@ -5,7 +5,6 @@ import { Team, Round } from '../types';
 interface ScoreboardModalProps {
   teams: Team[];
   rounds: Round[];
-  currentRoundNumber: number;
   onClose: () => void;
   onFinishGame?: () => void;
   onSelectHole?: (holeNumber: number) => void;
@@ -14,7 +13,6 @@ interface ScoreboardModalProps {
 export function ScoreboardModal({
   teams,
   rounds,
-  currentRoundNumber,
   onClose,
   onFinishGame,
   onSelectHole,

@@ -1,9 +1,7 @@
 import { useState, useEffect } from 'react';
 import {
   Plus,
-  Trash2,
   Pencil,
-  RotateCcw,
   MapPin,
   Beer,
   Gamepad2,
@@ -19,7 +17,7 @@ import {
 } from 'lucide-react';
 import { Reorder, useDragControls } from 'motion/react';
 import { PubItem, DrinkItem, ChallengeItem, CourseTemplate, Round } from '../types';
-import { DEFAULT_PUBS, DEFAULT_DRINKS, DEFAULT_CHALLENGES, loadTemplates } from '../utils/storage';
+import { loadTemplates } from '../utils/storage';
 import { sounds } from '../utils/audio';
 import { TemplatesModal } from './TemplatesModal';
 import { HistoryModal } from './HistoryModal';
@@ -490,14 +488,6 @@ export function HomeScreen({
 
     setEditingItem(null);
     sounds.playReveal();
-  };
-
-  const handleResetDefaults = () => {
-    onUpdatePubs(DEFAULT_PUBS);
-    onUpdateDrinks(DEFAULT_DRINKS);
-    onUpdateChallenges(DEFAULT_CHALLENGES);
-    setActiveTemplateName('Eindhoven Stratumseind');
-    sounds.playTick(600);
   };
 
   const handleApplyTemplate = (template: CourseTemplate) => {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
-import { Play, RotateCcw, X, Zap } from 'lucide-react';
+import { Play, RotateCcw, X } from 'lucide-react';
 import { sounds } from '../../utils/audio';
 import { useGameReset, usePersistentState, useWakeLock, vibrate } from '../Shared/hooks';
 import { ResetConfirmModal } from '../Shared/ResetConfirmModal';

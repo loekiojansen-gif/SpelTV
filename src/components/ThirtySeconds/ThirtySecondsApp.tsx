@@ -8,9 +8,11 @@ import {
   deleteCustomWord,
   loadCustomWords,
 } from './thirtySecondsData';
-import { PlayerPickerDropdown } from '../MiiMaker/PlayerPickerDropdown';
 import { MiiAvatar } from '../../types';
 import { MiiFace } from '../MiiMaker/MiiFace';
+import { useGameReset, useSharedPlayers } from '../Shared/hooks';
+import { PlayerRoster, useAvatarLookup } from '../Shared/PlayerRoster';
+import { TeamAssigner, AssignableTeam } from '../Shared/TeamAssigner';
 import {
   Play,
   RotateCcw,
@@ -26,7 +28,8 @@ import {
   BookOpen,
   X,
   Search,
-  Pencil,
+  Users,
+  Shuffle,
 } from 'lucide-react';
 
 interface PlayerItem {
@@ -62,33 +65,53 @@ export function ThirtySecondsApp({ isCurrentApp = true }: ThirtySecondsAppProps)
     return null;
   });
 
+  const [sharedPlayers, setSharedPlayers] = useSharedPlayers();
+  const getAvatar = useAvatarLookup(sharedPlayers.join('|'));
+
   // Phase management
   const [phase, setPhase] = useState<GamePhase>(
     () => restoredInitial?.phase || 'setup'
+  );
+  const [setupTab, setSetupTab] = useState<'players' | 'teams'>(() =>
+    sharedPlayers.length >= 2 ? 'teams' : 'players'
   );
 
   // Teams: Pure Primary Yellow & Pure Primary Blue
   const [teams, setTeams] = useState<[TeamState, TeamState]>(() => {
     if (restoredInitial?.teams && Array.isArray(restoredInitial.teams) && restoredInitial.teams.length === 2) {
-      return restoredInitial.teams;
+      const t0Players: PlayerItem[] = (restoredInitial.teams[0].players || []).filter(
+        (p: PlayerItem) => !/^Speler [1-4]$/.test(p.name)
+      );
+      const t1Players: PlayerItem[] = (restoredInitial.teams[1].players || []).filter(
+        (p: PlayerItem) => !/^Speler [1-4]$/.test(p.name)
+      );
+      if (t0Players.length > 0 || t1Players.length > 0 || restoredInitial.phase !== 'setup') {
+        return [
+          {
+            ...restoredInitial.teams[0],
+            players: restoredInitial.phase === 'setup' ? t0Players : restoredInitial.teams[0].players,
+            score: Math.max(0, Number(restoredInitial.teams[0].score) || 0),
+          },
+          {
+            ...restoredInitial.teams[1],
+            players: restoredInitial.phase === 'setup' ? t1Players : restoredInitial.teams[1].players,
+            score: Math.max(0, Number(restoredInitial.teams[1].score) || 0),
+          },
+        ];
+      }
     }
+    const half = Math.ceil(sharedPlayers.length / 2);
     return [
       {
         name: 'Team Geel',
-        color: '#facc15', // Pure primary yellow
-        players: [
-          { id: 'p-1', name: 'Speler 1' },
-          { id: 'p-2', name: 'Speler 2' },
-        ],
+        color: '#facc15',
+        players: sharedPlayers.slice(0, half).map((name, i) => ({ id: `p-0-${i}`, name })),
         score: 0,
       },
       {
         name: 'Team Blauw',
-        color: '#2563eb', // Pure primary blue
-        players: [
-          { id: 'p-3', name: 'Speler 3' },
-          { id: 'p-4', name: 'Speler 4' },
-        ],
+        color: '#2563eb',
+        players: sharedPlayers.slice(half).map((name, i) => ({ id: `p-1-${i}`, name })),
         score: 0,
       },
     ];
@@ -133,10 +156,22 @@ export function ThirtySecondsApp({ isCurrentApp = true }: ThirtySecondsAppProps)
     () => restoredInitial?.guessedWords || [false, false, false, false, false]
   );
 
-  // Player editing state
-  const [editingPlayerId, setEditingPlayerId] = useState<string | null>(null);
-  const [editingPlayerName, setEditingPlayerName] = useState<string>('');
-  const [newPlayerInputs, setNewPlayerInputs] = useState<[string, string]>(['', '']);
+  // Houd teams synchroon als er in setup spelers worden verwijderd uit sharedPlayers
+  useEffect(() => {
+    if (phase !== 'setup') return;
+    const allowed = new Set(sharedPlayers.map(p => p.trim().toLowerCase()));
+    setTeams(prev => {
+      const next0 = prev[0].players.filter(p => allowed.has(p.name.trim().toLowerCase()));
+      const next1 = prev[1].players.filter(p => allowed.has(p.name.trim().toLowerCase()));
+      if (next0.length === prev[0].players.length && next1.length === prev[1].players.length) {
+        return prev;
+      }
+      return [
+        { ...prev[0], players: next0 },
+        { ...prev[1], players: next1 },
+      ];
+    });
+  }, [phase, sharedPlayers]);
 
   // Word pool viewer & management modal
   const [showWordModal, setShowWordModal] = useState<boolean>(false);
@@ -149,10 +184,14 @@ export function ThirtySecondsApp({ isCurrentApp = true }: ThirtySecondsAppProps)
   const [showResetConfirm, setShowResetConfirm] = useState<boolean>(false);
 
   const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const diceIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // Load word pool info on mount
+  // Load word pool info on mount & cleanup dice interval on unmount
   useEffect(() => {
     refreshWordsPool();
+    return () => {
+      if (diceIntervalRef.current) clearInterval(diceIntervalRef.current);
+    };
   }, []);
 
   const refreshWordsPool = () => {
@@ -162,16 +201,7 @@ export function ThirtySecondsApp({ isCurrentApp = true }: ThirtySecondsAppProps)
   };
 
   // Universal reset listener from WiiNavBar
-  useEffect(() => {
-    const handleReset = (e: Event) => {
-      const customEvent = e as CustomEvent;
-      if (!customEvent.detail?.app || customEvent.detail.app === 'thirty-seconds') {
-        setShowResetConfirm(true);
-      }
-    };
-    window.addEventListener('party_game_reset', handleReset);
-    return () => window.removeEventListener('party_game_reset', handleReset);
-  }, []);
+  useGameReset('THIRTY_SECONDS', () => setShowResetConfirm(true));
 
   // Save match state to localStorage for persistence
   useEffect(() => {
@@ -232,66 +262,58 @@ export function ThirtySecondsApp({ isCurrentApp = true }: ThirtySecondsAppProps)
   }, [phase, isPaused, isCurrentApp, secondsLeft]);
 
   // --------------------------------------------------------------------------
-  // Player Management
+  // Team Assigner Sync Helpers
   // --------------------------------------------------------------------------
-  const handleStartEditPlayer = (p: PlayerItem) => {
-    setEditingPlayerId(p.id);
-    setEditingPlayerName(p.name);
-    sounds.playTick(600);
+  const assignableTeams: AssignableTeam[] = [
+    {
+      id: 'team-0',
+      name: teams[0].name,
+      color: '#eab308',
+      players: teams[0].players.map(p => p.name),
+    },
+    {
+      id: 'team-1',
+      name: teams[1].name,
+      color: '#2563eb',
+      players: teams[1].players.map(p => p.name),
+    },
+  ];
+
+  const handleAssignTeamsChange = (updated: AssignableTeam[]) => {
+    setTeams(prev => {
+      const mapNamesToItems = (names: string[], existing: PlayerItem[], teamIdx: number): PlayerItem[] =>
+        names.map((name, idx) => {
+          const prevMatch = existing.find(p => p.name.toLowerCase() === name.toLowerCase());
+          return (
+            prevMatch ?? {
+              id: `p-${teamIdx}-${Date.now()}-${idx}`,
+              name,
+              avatar: getAvatar(name),
+            }
+          );
+        });
+      return [
+        {
+          ...prev[0],
+          name: updated[0]?.name ?? prev[0].name,
+          players: mapNamesToItems(updated[0]?.players ?? [], prev[0].players, 0),
+        },
+        {
+          ...prev[1],
+          name: updated[1]?.name ?? prev[1].name,
+          players: mapNamesToItems(updated[1]?.players ?? [], prev[1].players, 1),
+        },
+      ];
+    });
   };
 
-  const handleSavePlayerEdit = (teamIdx: 0 | 1, playerId: string) => {
-    const trimmed = editingPlayerName.trim();
-    if (trimmed) {
-      setTeams(prev => {
-        const next = [...prev] as [TeamState, TeamState];
-        next[teamIdx].players = next[teamIdx].players.map(p =>
-          p.id === playerId ? { ...p, name: trimmed } : p
-        );
-        return next;
-      });
-    }
-    setEditingPlayerId(null);
-    sounds.playTick(700);
-  };
-
-  const handleAddPlayer = (teamIdx: 0 | 1, customName?: string, avatar?: MiiAvatar) => {
-    const inputVal = customName !== undefined ? customName : newPlayerInputs[teamIdx];
-    const nameToAdd = inputVal.trim() || `Speler ${teams[teamIdx].players.length + 1}`;
-
-    const newP: PlayerItem = {
-      id: `p-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-      name: nameToAdd,
-      avatar,
-    };
-
+  const handleRenameTeam = (teamId: string, name: string) => {
     setTeams(prev => {
       const next = [...prev] as [TeamState, TeamState];
-      next[teamIdx].players = [...next[teamIdx].players, newP];
+      if (teamId === 'team-0') next[0] = { ...next[0], name };
+      if (teamId === 'team-1') next[1] = { ...next[1], name };
       return next;
     });
-
-    if (customName === undefined) {
-      setNewPlayerInputs(prev => {
-        const next = [...prev] as [string, string];
-        next[teamIdx] = '';
-        return next;
-      });
-    }
-    sounds.playTick(800);
-  };
-
-  const handleRemovePlayer = (teamIdx: 0 | 1, playerId: string) => {
-    if (teams[teamIdx].players.length <= 1) return;
-    setTeams(prev => {
-      const next = [...prev] as [TeamState, TeamState];
-      next[teamIdx].players = next[teamIdx].players.filter(p => p.id !== playerId);
-      return next;
-    });
-    if (editingPlayerId === playerId) {
-      setEditingPlayerId(null);
-    }
-    sounds.playTick(500);
   };
 
   // --------------------------------------------------------------------------
@@ -315,19 +337,28 @@ export function ThirtySecondsApp({ isCurrentApp = true }: ThirtySecondsAppProps)
   };
 
   // --------------------------------------------------------------------------
-  // Dice Rolling
+  // Dice Rolling (max 1 keer per beurt)
   // --------------------------------------------------------------------------
+  const mustRollDice = useDice && (diceRoll === null || isRollingDice);
+  const turnGuessedCount = guessedWords.filter(Boolean).length;
+  const turnHandicap = useDice && diceRoll !== null ? diceRoll : 0;
+  const turnFinalScore = Math.max(0, turnGuessedCount - turnHandicap);
+
   const handleRollDice = () => {
-    if (isRollingDice) return;
+    if (isRollingDice || diceRoll !== null) return;
     setIsRollingDice(true);
     sounds.playDiceRoll();
 
     let rolls = 0;
-    const interval = setInterval(() => {
+    if (diceIntervalRef.current) clearInterval(diceIntervalRef.current);
+    diceIntervalRef.current = setInterval(() => {
       setDiceRoll(Math.floor(Math.random() * 3)); // 0, 1, or 2
       rolls++;
       if (rolls > 8) {
-        clearInterval(interval);
+        if (diceIntervalRef.current) {
+          clearInterval(diceIntervalRef.current);
+          diceIntervalRef.current = null;
+        }
         const finalRoll = Math.floor(Math.random() * 3);
         setDiceRoll(finalRoll);
         setIsRollingDice(false);
@@ -339,15 +370,27 @@ export function ThirtySecondsApp({ isCurrentApp = true }: ThirtySecondsAppProps)
   // --------------------------------------------------------------------------
   // Game Flow Actions
   // --------------------------------------------------------------------------
+  const teamsAreValid =
+    teams[0].players.length >= 1 &&
+    teams[1].players.length >= 1 &&
+    teams[0].name.trim().length > 0 &&
+    teams[1].name.trim().length > 0;
+
   const handleStartGame = () => {
-    if (teams[0].players.length === 0 || teams[1].players.length === 0) {
+    if (!teamsAreValid) {
+      sounds.playTick(320);
       return;
+    }
+    if (diceIntervalRef.current) {
+      clearInterval(diceIntervalRef.current);
+      diceIntervalRef.current = null;
     }
     setPhase('turn-prep');
     setActiveTeamIndex(0);
     setTeamPlayerTurnIndices([0, 0]);
     setRoundNumber(1);
     setDiceRoll(null);
+    setIsRollingDice(false);
     prepareNewTurn();
     sounds.playFanfare();
   };
@@ -360,12 +403,14 @@ export function ThirtySecondsApp({ isCurrentApp = true }: ThirtySecondsAppProps)
     setGuessedWords([false, false, false, false, false]);
     setSecondsLeft(turnDuration);
     setIsPaused(false);
+    setIsRollingDice(false);
     if (useDice) {
       setDiceRoll(null);
     }
   };
 
   const handleStartActiveTurn = () => {
+    if (mustRollDice) return;
     setSecondsLeft(turnDuration);
     setIsPaused(false);
     setGuessedWords([false, false, false, false, false]);
@@ -393,16 +438,12 @@ export function ThirtySecondsApp({ isCurrentApp = true }: ThirtySecondsAppProps)
   };
 
   const handleConfirmTurnScore = () => {
-    const rawScore = guessedWords.filter(Boolean).length;
-    const handicap = useDice && diceRoll !== null ? diceRoll : 0;
-    const finalEarned = Math.max(0, rawScore - handicap);
-
     const activeTeam = teams[activeTeamIndex];
-    const newTeamScore = activeTeam.score + finalEarned;
+    const newTeamScore = Math.max(0, activeTeam.score + turnFinalScore);
 
     setTeams(prev => {
       const next = [...prev] as [TeamState, TeamState];
-      next[activeTeamIndex].score = newTeamScore;
+      next[activeTeamIndex] = { ...next[activeTeamIndex], score: newTeamScore };
       return next;
     });
 
@@ -436,13 +477,23 @@ export function ThirtySecondsApp({ isCurrentApp = true }: ThirtySecondsAppProps)
 
   const handleResetMatch = () => {
     if (timerRef.current) clearTimeout(timerRef.current);
-    setTeams(prev => [
-      { ...prev[0], score: 0 },
-      { ...prev[1], score: 0 },
+    if (diceIntervalRef.current) {
+      clearInterval(diceIntervalRef.current);
+      diceIntervalRef.current = null;
+    }
+    setTeams([
+      { name: 'Team Geel', color: '#facc15', players: [], score: 0 },
+      { name: 'Team Blauw', color: '#2563eb', players: [], score: 0 },
     ]);
     setActiveTeamIndex(0);
     setTeamPlayerTurnIndices([0, 0]);
     setRoundNumber(1);
+    setDiceRoll(null);
+    setIsRollingDice(false);
+    setTurnWords(['', '', '', '', '']);
+    setGuessedWords([false, false, false, false, false]);
+    setSecondsLeft(turnDuration);
+    setIsPaused(false);
     setUsedWordsSet(new Set());
     setPhase('setup');
     setShowResetConfirm(false);
@@ -495,7 +546,7 @@ export function ThirtySecondsApp({ isCurrentApp = true }: ThirtySecondsAppProps)
                     className={`flex-1 py-1 text-xs font-black rounded-lg transition-all cursor-pointer ${
                       targetScore === val
                         ? 'bg-yellow-400 text-slate-950 shadow-sm'
-                        : 'text-slate-400 hover:text-white'
+                        : 'text-slate-200 hover:text-white hover:bg-slate-800/70'
                     }`}
                   >
                     {val}
@@ -519,7 +570,7 @@ export function ThirtySecondsApp({ isCurrentApp = true }: ThirtySecondsAppProps)
                     className={`flex-1 py-1 text-xs font-black rounded-lg transition-all cursor-pointer ${
                       turnDuration === val
                         ? 'bg-blue-600 text-white shadow-sm'
-                        : 'text-slate-400 hover:text-white'
+                        : 'text-slate-200 hover:text-white hover:bg-slate-800/70'
                     }`}
                   >
                     {val}s
@@ -540,7 +591,7 @@ export function ThirtySecondsApp({ isCurrentApp = true }: ThirtySecondsAppProps)
                 className={`w-full py-1 px-2 rounded-xl text-xs font-black flex items-center justify-center gap-1 border transition-all cursor-pointer h-[32px] ${
                   useDice
                     ? 'bg-yellow-400 text-slate-950 border-yellow-500 shadow-sm'
-                    : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-white'
+                    : 'bg-slate-950 text-slate-200 border-slate-700 hover:text-white hover:border-slate-500'
                 }`}
               >
                 <Dices className="w-3.5 h-3.5 shrink-0" />
@@ -570,263 +621,82 @@ export function ThirtySecondsApp({ isCurrentApp = true }: ThirtySecondsAppProps)
             </div>
           </div>
 
-          {/* Teams: ENTIRE Team Geel block is primary YELLOW, ENTIRE Team Blauw block is primary BLUE! */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
-            {/* 1. TEAM GEEL: Full Primary Yellow Block */}
-            <div className="bg-yellow-400 text-slate-950 rounded-3xl border-4 border-yellow-500 p-4 sm:p-5 shadow-xl flex flex-col justify-between">
-              <div>
-                {/* Header */}
-                <div className="flex items-center justify-between pb-3 mb-3 border-b-2 border-yellow-500/60">
-                  <div className="flex items-center gap-2">
-                    <span className="text-2xl">🟡</span>
-                    <h2 className="text-lg font-black tracking-tight text-slate-950">
-                      Team Geel
-                    </h2>
-                  </div>
-                  <span className="text-xs font-black px-2.5 py-1 rounded-lg bg-yellow-500 text-slate-950 border border-yellow-600">
-                    {teams[0].players.length} {teams[0].players.length === 1 ? 'speler' : 'spelers'}
-                  </span>
-                </div>
-
-                {/* Player List with Pencil Edit */}
-                <div className="space-y-1.5 mb-3">
-                  {teams[0].players.map((p, pIdx) => {
-                    const isEditing = editingPlayerId === p.id;
-
-                    return (
-                      <div
-                        key={p.id}
-                        className="flex items-center justify-between px-3 py-2 rounded-xl bg-white border-2 border-yellow-500 gap-1.5 shadow-xs"
-                      >
-                        <div className="flex items-center gap-2 flex-1 min-w-0">
-                          {p.avatar ? (
-                            <div className="w-6 h-6 rounded-full overflow-hidden bg-yellow-100 shrink-0 border border-yellow-400">
-                              <MiiFace avatar={p.avatar} size={24} />
-                            </div>
-                          ) : (
-                            <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 bg-yellow-400 text-slate-950 border border-yellow-500">
-                              {pIdx + 1}
-                            </span>
-                          )}
-
-                          {isEditing ? (
-                            <div className="flex items-center gap-1 flex-1 min-w-0">
-                              <input
-                                type="text"
-                                value={editingPlayerName}
-                                onChange={e => setEditingPlayerName(e.target.value)}
-                                onKeyDown={e => {
-                                  if (e.key === 'Enter') handleSavePlayerEdit(0, p.id);
-                                  if (e.key === 'Escape') setEditingPlayerId(null);
-                                }}
-                                className="px-2 py-0.5 text-xs font-black bg-yellow-50 text-slate-950 rounded-lg border-2 border-slate-900 outline-none w-full min-w-0"
-                                autoFocus
-                              />
-                              <button
-                                onClick={() => handleSavePlayerEdit(0, p.id)}
-                                className="p-1 rounded-md bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer shrink-0"
-                                title="Opslaan"
-                              >
-                                <Check className="w-3 h-3" />
-                              </button>
-                            </div>
-                          ) : (
-                            <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                              <span className="font-black text-slate-950 text-xs sm:text-sm truncate">
-                                {p.name}
-                              </span>
-                              <button
-                                onClick={() => handleStartEditPlayer(p)}
-                                className="opacity-60 hover:opacity-100 p-0.5 text-slate-700 hover:text-black cursor-pointer shrink-0"
-                                title="Naam aanpassen"
-                              >
-                                <Pencil className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          )}
-                        </div>
-
-                        {!isEditing && teams[0].players.length > 1 && (
-                          <button
-                            onClick={() => handleRemovePlayer(0, p.id)}
-                            className="text-slate-400 hover:text-rose-600 p-1 transition-colors cursor-pointer shrink-0"
-                            title="Verwijder speler"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Add Player Input with Spelers Dropdown */}
-              <div className="pt-2 border-t-2 border-yellow-500/60">
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="text"
-                    value={newPlayerInputs[0]}
-                    onChange={e => {
-                      const val = e.target.value;
-                      setNewPlayerInputs(prev => [val, prev[1]]);
-                    }}
-                    onKeyDown={e => {
-                      if (e.key === 'Enter') handleAddPlayer(0);
-                    }}
-                    placeholder="Nieuwe speler..."
-                    className="flex-1 min-w-[120px] px-3 py-1.5 text-xs font-black bg-white text-slate-950 placeholder-slate-400 rounded-xl border-2 border-yellow-500 outline-none shadow-xs"
-                  />
-
-                  <button
-                    onClick={() => handleAddPlayer(0)}
-                    className="px-3 py-1.5 rounded-xl font-black text-xs flex items-center gap-1 cursor-pointer transition-all shrink-0 bg-slate-950 text-yellow-300 hover:bg-slate-900 active:scale-95 shadow-sm"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>+ Speler</span>
-                  </button>
-
-                  <PlayerPickerDropdown
-                    onSelectPlayer={(name, avatar) => handleAddPlayer(0, name, avatar)}
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* 2. TEAM BLAUW: Full Primary Blue Block */}
-            <div className="bg-blue-600 text-white rounded-3xl border-4 border-blue-700 p-4 sm:p-5 shadow-xl flex flex-col justify-between">
-              <div>
-                {/* Header */}
-                <div className="flex items-center justify-between pb-3 mb-3 border-b-2 border-blue-500/60">
-                  <div className="flex items-center gap-2">
-                    <span className="text-2xl">🔵</span>
-                    <h2 className="text-lg font-black tracking-tight text-white">
-                      Team Blauw
-                    </h2>
-                  </div>
-                  <span className="text-xs font-black px-2.5 py-1 rounded-lg bg-blue-700 text-white border border-blue-500">
-                    {teams[1].players.length} {teams[1].players.length === 1 ? 'speler' : 'spelers'}
-                  </span>
-                </div>
-
-                {/* Player List with Pencil Edit */}
-                <div className="space-y-1.5 mb-3">
-                  {teams[1].players.map((p, pIdx) => {
-                    const isEditing = editingPlayerId === p.id;
-
-                    return (
-                      <div
-                        key={p.id}
-                        className="flex items-center justify-between px-3 py-2 rounded-xl bg-white border-2 border-blue-400 gap-1.5 shadow-xs"
-                      >
-                        <div className="flex items-center gap-2 flex-1 min-w-0">
-                          {p.avatar ? (
-                            <div className="w-6 h-6 rounded-full overflow-hidden bg-blue-100 shrink-0 border border-blue-300">
-                              <MiiFace avatar={p.avatar} size={24} />
-                            </div>
-                          ) : (
-                            <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 bg-blue-600 text-white border border-blue-700">
-                              {pIdx + 1}
-                            </span>
-                          )}
-
-                          {isEditing ? (
-                            <div className="flex items-center gap-1 flex-1 min-w-0">
-                              <input
-                                type="text"
-                                value={editingPlayerName}
-                                onChange={e => setEditingPlayerName(e.target.value)}
-                                onKeyDown={e => {
-                                  if (e.key === 'Enter') handleSavePlayerEdit(1, p.id);
-                                  if (e.key === 'Escape') setEditingPlayerId(null);
-                                }}
-                                className="px-2 py-0.5 text-xs font-black bg-blue-50 text-slate-950 rounded-lg border-2 border-blue-600 outline-none w-full min-w-0"
-                                autoFocus
-                              />
-                              <button
-                                onClick={() => handleSavePlayerEdit(1, p.id)}
-                                className="p-1 rounded-md bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer shrink-0"
-                                title="Opslaan"
-                              >
-                                <Check className="w-3 h-3" />
-                              </button>
-                            </div>
-                          ) : (
-                            <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                              <span className="font-black text-slate-950 text-xs sm:text-sm truncate">
-                                {p.name}
-                              </span>
-                              <button
-                                onClick={() => handleStartEditPlayer(p)}
-                                className="opacity-60 hover:opacity-100 p-0.5 text-slate-700 hover:text-black cursor-pointer shrink-0"
-                                title="Naam aanpassen"
-                              >
-                                <Pencil className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          )}
-                        </div>
-
-                        {!isEditing && teams[1].players.length > 1 && (
-                          <button
-                            onClick={() => handleRemovePlayer(1, p.id)}
-                            className="text-slate-400 hover:text-rose-600 p-1 transition-colors cursor-pointer shrink-0"
-                            title="Verwijder speler"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Add Player Input with Spelers Dropdown */}
-              <div className="pt-2 border-t-2 border-blue-500/60">
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="text"
-                    value={newPlayerInputs[1]}
-                    onChange={e => {
-                      const val = e.target.value;
-                      setNewPlayerInputs(prev => [prev[0], val]);
-                    }}
-                    onKeyDown={e => {
-                      if (e.key === 'Enter') handleAddPlayer(1);
-                    }}
-                    placeholder="Nieuwe speler..."
-                    className="flex-1 min-w-[120px] px-3 py-1.5 text-xs font-black bg-white text-slate-950 placeholder-slate-400 rounded-xl border-2 border-blue-300 outline-none shadow-xs"
-                  />
-
-                  <button
-                    onClick={() => handleAddPlayer(1)}
-                    className="px-3 py-1.5 rounded-xl font-black text-xs flex items-center gap-1 cursor-pointer transition-all shrink-0 bg-yellow-400 text-slate-950 hover:bg-yellow-300 active:scale-95 shadow-sm"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>+ Speler</span>
-                  </button>
-
-                  <PlayerPickerDropdown
-                    onSelectPlayer={(name, avatar) => handleAddPlayer(1, name, avatar)}
-                  />
-                </div>
-              </div>
-            </div>
+          {/* 2-Tab Setup Flow: 1. Spelers | 2. Teams indelen */}
+          <div className="grid grid-cols-2 gap-2 p-1.5 rounded-2xl bg-slate-900 border-2 border-slate-700">
+            <button
+              type="button"
+              onClick={() => {
+                sounds.playTick(600);
+                setSetupTab('players');
+              }}
+              className={`py-2.5 px-3 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer transition-all whitespace-nowrap ${
+                setupTab === 'players'
+                  ? 'bg-yellow-400 text-slate-950 shadow-sm'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-800'
+              }`}
+            >
+              <Users className="w-4 h-4 shrink-0" />
+              <span>1. Spelers ({sharedPlayers.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                sounds.playTick(600);
+                setSetupTab('teams');
+              }}
+              className={`py-2.5 px-3 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer transition-all whitespace-nowrap ${
+                setupTab === 'teams'
+                  ? 'bg-blue-600 text-white shadow-sm'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-800'
+              }`}
+            >
+              <Shuffle className="w-4 h-4 shrink-0" />
+              <span>2. Teams ({teams[0].players.length + teams[1].players.length})</span>
+            </button>
           </div>
+
+          {setupTab === 'players' ? (
+            <PlayerRoster
+              players={sharedPlayers}
+              onChange={setSharedPlayers}
+              min={2}
+              max={24}
+              theme="dark"
+              title="Huidige spelers"
+              hint="Automatisch beschikbaar in alle spellen"
+              accentButtonClass="bg-yellow-400 hover:bg-yellow-300 text-slate-950 border-yellow-500"
+              onProceed={() => setSetupTab('teams')}
+              proceedLabel="Door naar Teams indelen"
+              proceedButtonClass="bg-blue-600 hover:bg-blue-500 text-white border-blue-400"
+            />
+          ) : (
+            <TeamAssigner
+              allPlayers={sharedPlayers}
+              teams={assignableTeams}
+              onChangeTeams={handleAssignTeamsChange}
+              onRenameTeam={handleRenameTeam}
+              onGoToPlayersTab={() => setSetupTab('players')}
+              theme="dark"
+            />
+          )}
 
           {/* Word Pool Info + Start Game Button */}
           <div className="bg-slate-900 border-2 border-slate-700 rounded-2xl p-3 flex flex-col sm:flex-row items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-xs text-slate-300 font-bold">
               <Sparkles className="w-4 h-4 text-yellow-400 shrink-0" />
               <span>
-                Pool: <strong className="text-yellow-400">{allWordsCache.length} woorden</strong> (elke beurt 5 willekeurige woorden).
+                {!teams[0].name.trim() || !teams[1].name.trim()
+                  ? 'Geef beide teams een geldige naam om te starten.'
+                  : teams[0].players.length === 0 || teams[1].players.length === 0
+                    ? 'Zet in beide teams minimaal 1 speler via "2. Teams" om te starten.'
+                    : `Pool: ${allWordsCache.length} woorden (elke beurt 5 willekeurige woorden).`}
               </span>
             </div>
 
             <button
               onClick={handleStartGame}
-              className="w-full sm:w-auto px-7 py-3.5 rounded-2xl bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-black text-sm tracking-wide shadow-xl flex items-center justify-center gap-2 cursor-pointer active:scale-95 transition-transform border-2 border-yellow-500"
+              disabled={!teamsAreValid}
+              className="w-full sm:w-auto px-7 py-3.5 rounded-2xl bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-black text-sm tracking-wide shadow-xl flex items-center justify-center gap-2 cursor-pointer active:scale-95 transition-transform border-2 border-yellow-500 disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100"
             >
               <Play className="w-4 h-4 fill-current" />
               <span>SPEL STARTEN ▶</span>
@@ -847,7 +717,7 @@ export function ThirtySecondsApp({ isCurrentApp = true }: ThirtySecondsAppProps)
               className={`p-3 rounded-2xl border-4 flex items-center justify-between transition-all ${
                 activeTeamIndex === 0
                   ? 'bg-yellow-400 border-yellow-500 text-slate-950 shadow-lg scale-[1.02]'
-                  : 'bg-yellow-400/20 border-yellow-400/40 text-yellow-200 opacity-60'
+                  : 'bg-amber-100 border-amber-300 text-amber-950'
               }`}
             >
               <div className="flex items-center gap-2">
@@ -861,7 +731,7 @@ export function ThirtySecondsApp({ isCurrentApp = true }: ThirtySecondsAppProps)
               className={`p-3 rounded-2xl border-4 flex items-center justify-between transition-all ${
                 activeTeamIndex === 1
                   ? 'bg-blue-600 border-blue-700 text-white shadow-lg scale-[1.02]'
-                  : 'bg-blue-600/20 border-blue-400/40 text-blue-200 opacity-60'
+                  : 'bg-blue-100 border-blue-300 text-blue-950'
               }`}
             >
               <div className="flex items-center gap-2">
@@ -949,25 +819,37 @@ export function ThirtySecondsApp({ isCurrentApp = true }: ThirtySecondsAppProps)
                         activeTeamIndex === 0 ? 'text-slate-700' : 'text-blue-200'
                       }`}
                     >
-                      {diceRoll === null
-                        ? 'Gooi om je handicap te bepalen (0, 1 of 2)'
+                      {isRollingDice
+                        ? 'Dobbelsteen rolt...'
+                        : diceRoll === null
+                        ? 'Gooi verplicht 1x om je handicap te bepalen (0, 1 of 2)'
                         : `Gegooid: -${diceRoll} ${diceRoll === 1 ? 'strafpunt' : 'strafpunten'}`}
                     </span>
                   </div>
 
                   <button
                     onClick={handleRollDice}
-                    disabled={isRollingDice}
-                    className={`px-3 py-1.5 rounded-xl font-black text-xs flex items-center gap-1.5 cursor-pointer transition-all active:scale-95 shadow-sm ${
+                    disabled={isRollingDice || diceRoll !== null}
+                    className={`px-3 py-1.5 rounded-xl font-black text-xs flex items-center gap-1.5 transition-all shadow-sm shrink-0 ${
                       isRollingDice
-                        ? 'bg-slate-400 text-slate-900'
+                        ? 'bg-slate-400 text-slate-900 cursor-not-allowed'
+                        : diceRoll !== null
+                        ? activeTeamIndex === 0
+                          ? 'bg-slate-900/15 text-slate-900 border border-slate-900/30 cursor-not-allowed'
+                          : 'bg-blue-950/70 text-yellow-300 border border-yellow-400/50 cursor-not-allowed'
                         : activeTeamIndex === 0
-                        ? 'bg-slate-950 text-yellow-300 hover:bg-slate-900'
-                        : 'bg-yellow-400 text-slate-950 hover:bg-yellow-300'
+                        ? 'bg-slate-950 text-yellow-300 hover:bg-slate-900 cursor-pointer active:scale-95'
+                        : 'bg-yellow-400 text-slate-950 hover:bg-yellow-300 cursor-pointer active:scale-95'
                     }`}
                   >
                     <Dices className={`w-3.5 h-3.5 ${isRollingDice ? 'animate-spin' : ''}`} />
-                    <span>{diceRoll === null ? 'Gooien' : `Dobbel: ${diceRoll}`}</span>
+                    <span>
+                      {isRollingDice
+                        ? 'Rollen...'
+                        : diceRoll === null
+                        ? 'Gooien'
+                        : `Gegooid: ${diceRoll}`}
+                    </span>
                   </button>
                 </div>
               </div>
@@ -985,14 +867,28 @@ export function ThirtySecondsApp({ isCurrentApp = true }: ThirtySecondsAppProps)
             {/* Big Start Turn Button */}
             <button
               onClick={handleStartActiveTurn}
-              className={`w-full max-w-sm py-4 rounded-2xl font-black text-base tracking-wide flex items-center justify-center gap-2 mx-auto cursor-pointer shadow-xl transition-all active:scale-95 border-2 ${
-                activeTeamIndex === 0
-                  ? 'bg-slate-950 hover:bg-slate-900 text-yellow-300 border-slate-950'
-                  : 'bg-yellow-400 hover:bg-yellow-300 text-slate-950 border-yellow-500'
+              disabled={mustRollDice}
+              className={`w-full max-w-sm py-4 rounded-2xl font-black text-base tracking-wide flex items-center justify-center gap-2 mx-auto shadow-xl transition-all border-2 ${
+                mustRollDice
+                  ? activeTeamIndex === 0
+                    ? 'bg-slate-950/35 text-slate-950/60 border-slate-950/20 cursor-not-allowed'
+                    : 'bg-blue-900/60 text-blue-200 border-blue-400/30 cursor-not-allowed'
+                  : activeTeamIndex === 0
+                  ? 'bg-slate-950 hover:bg-slate-900 text-yellow-300 border-slate-950 cursor-pointer active:scale-95'
+                  : 'bg-yellow-400 hover:bg-yellow-300 text-slate-950 border-yellow-500 cursor-pointer active:scale-95'
               }`}
             >
-              <Play className="w-5 h-5 fill-current" />
-              <span>START DE 30 SECONDEN!</span>
+              {mustRollDice ? (
+                <>
+                  <Dices className={`w-5 h-5 ${isRollingDice ? 'animate-spin' : ''}`} />
+                  <span>{isRollingDice ? 'DOBBELSTEEN ROLT...' : 'EERST DOBBELEN!'}</span>
+                </>
+              ) : (
+                <>
+                  <Play className="w-5 h-5 fill-current" />
+                  <span>START DE {turnDuration} SECONDEN!</span>
+                </>
+              )}
             </button>
           </div>
         </div>
@@ -1010,7 +906,7 @@ export function ThirtySecondsApp({ isCurrentApp = true }: ThirtySecondsAppProps)
               className={`p-2 sm:p-2.5 rounded-2xl border-3 flex items-center justify-between transition-all ${
                 activeTeamIndex === 0
                   ? 'bg-yellow-400 border-yellow-500 text-slate-950 shadow-md font-black'
-                  : 'bg-yellow-400/20 border-yellow-400/40 text-yellow-200 font-bold opacity-75'
+                  : 'bg-amber-100 border-amber-300 text-amber-950 font-bold'
               }`}
             >
               <div className="flex items-center gap-1.5">
@@ -1024,7 +920,7 @@ export function ThirtySecondsApp({ isCurrentApp = true }: ThirtySecondsAppProps)
               className={`p-2 sm:p-2.5 rounded-2xl border-3 flex items-center justify-between transition-all ${
                 activeTeamIndex === 1
                   ? 'bg-blue-600 border-blue-700 text-white shadow-md font-black'
-                  : 'bg-blue-600/20 border-blue-400/40 text-blue-200 font-bold opacity-75'
+                  : 'bg-blue-100 border-blue-300 text-blue-950 font-bold'
               }`}
             >
               <div className="flex items-center gap-1.5">
@@ -1214,7 +1110,7 @@ export function ThirtySecondsApp({ isCurrentApp = true }: ThirtySecondsAppProps)
               className={`p-2 sm:p-2.5 rounded-2xl border-3 flex items-center justify-between transition-all ${
                 activeTeamIndex === 0
                   ? 'bg-yellow-400 border-yellow-500 text-slate-950 shadow-md font-black'
-                  : 'bg-yellow-400/20 border-yellow-400/40 text-yellow-200 font-bold opacity-75'
+                  : 'bg-amber-100 border-amber-300 text-amber-950 font-bold'
               }`}
             >
               <div className="flex items-center gap-1.5">
@@ -1228,7 +1124,7 @@ export function ThirtySecondsApp({ isCurrentApp = true }: ThirtySecondsAppProps)
               className={`p-2 sm:p-2.5 rounded-2xl border-3 flex items-center justify-between transition-all ${
                 activeTeamIndex === 1
                   ? 'bg-blue-600 border-blue-700 text-white shadow-md font-black'
-                  : 'bg-blue-600/20 border-blue-400/40 text-blue-200 font-bold opacity-75'
+                  : 'bg-blue-100 border-blue-300 text-blue-950 font-bold'
               }`}
             >
               <div className="flex items-center gap-1.5">
@@ -1320,11 +1216,15 @@ export function ThirtySecondsApp({ isCurrentApp = true }: ThirtySecondsAppProps)
               <div className="flex items-center justify-between text-xs font-bold mb-1">
                 <span>Geraden woorden:</span>
                 <span className="font-black text-sm">
-                  +{guessedWords.filter(Boolean).length}
+                  +{turnGuessedCount}
                 </span>
               </div>
               {useDice && diceRoll !== null && (
-                <div className="flex items-center justify-between text-xs font-black mb-1 text-red-600">
+                <div
+                  className={`flex items-center justify-between text-xs font-black mb-1 ${
+                    activeTeamIndex === 0 ? 'text-red-600' : 'text-rose-300'
+                  }`}
+                >
                   <span>Dobbelsteen handicap:</span>
                   <span>-{diceRoll}</span>
                 </div>
@@ -1335,13 +1235,13 @@ export function ThirtySecondsApp({ isCurrentApp = true }: ThirtySecondsAppProps)
                 }`}
               >
                 <span className="font-black">Eindscore deze beurt:</span>
-                <span className="font-black text-emerald-600 text-base">
-                  +{Math.max(
-                    0,
-                    guessedWords.filter(Boolean).length -
-                      (useDice && diceRoll !== null ? diceRoll : 0)
-                  )}{' '}
-                  punten
+                <span
+                  className={`font-black text-base ${
+                    activeTeamIndex === 0 ? 'text-emerald-600' : 'text-emerald-300'
+                  }`}
+                >
+                  +{turnFinalScore} {turnFinalScore === 1 ? 'punt' : 'punten'}
+                  {turnGuessedCount - turnHandicap < 0 ? ' (min. 0)' : ''}
                 </span>
               </div>
             </div>
@@ -1539,7 +1439,7 @@ export function ThirtySecondsApp({ isCurrentApp = true }: ThirtySecondsAppProps)
               Spel Resetten?
             </h3>
             <p className="text-xs text-slate-400 mb-5">
-              Weet je zeker dat je het huidige potje wilt stoppen en de scores wilt resetten?
+              Weet je zeker dat je het huidige potje wilt stoppen en de teams en scores wilt resetten?
             </p>
             <div className="flex items-center gap-2">
               <button

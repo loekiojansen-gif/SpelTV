@@ -1,6 +1,4 @@
-import React from 'react';
 import { SubAppId } from '../../types';
-import { Hourglass } from 'lucide-react';
 import { MiiFace } from '../MiiMaker/MiiFace';
 import { NoiseVisual } from './NoiseChannel';
 import {
@@ -10,6 +8,7 @@ import {
   NooitVisual,
   GoudmijnenVisual,
   SpectrumVisual,
+  WieBenIkVisual,
 } from './NewChannelVisuals';
 
 export const DEFAULT_CHANNEL_ORDER: string[] = [
@@ -37,8 +36,8 @@ export const DEFAULT_CHANNEL_ORDER: string[] = [
   'SLABAKKEN',
   'GOUDMIJNEN',
   'SPECTRUM',
+  'WIE_BEN_IK',
   'PUB_GOLF',
-  'NOISE_24',
 ];
 
 const GAME_CHANNEL_IDS = DEFAULT_CHANNEL_ORDER.filter(id => !id.startsWith('NOISE_'));
@@ -145,6 +144,8 @@ export function getChannelTitle(channelId: string): string {
       return 'Goudmijnen';
     case 'SPECTRUM':
       return 'Spectrum';
+    case 'WIE_BEN_IK':
+      return 'Wie ben ik?';
     default:
       if (channelId.startsWith('NOISE_')) {
         return 'Binnenkort';
@@ -161,14 +162,12 @@ interface ChannelVisualProps {
   channelId: string;
   pubGolfActive?: boolean;
   slabakkenActive?: boolean;
-  onTapNoise?: (channelNumber: string) => void;
 }
 
 export function ChannelVisual({
   channelId,
   pubGolfActive = false,
   slabakkenActive = false,
-  onTapNoise,
 }: ChannelVisualProps) {
   // Handle Noise Channels (returns pure div, no button)
   if (channelId.startsWith('NOISE_')) {
@@ -1035,6 +1034,9 @@ export function ChannelVisual({
 
     case 'SPECTRUM':
       return <SpectrumVisual />;
+
+    case 'WIE_BEN_IK':
+      return <WieBenIkVisual />;
 
     default:
       return null;

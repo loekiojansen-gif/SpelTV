@@ -1,10 +1,10 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import { CardGame, GameCategory } from './types';
 import { DEFAULT_GAMES } from './defaultGames';
 import { BookshelfView } from './BookshelfView';
 import { GameDetailModal } from './GameDetailModal';
 import { AddGameModal } from './AddGameModal';
-import { Search, Plus, Dices, BookOpen, Sparkles, Flame, Users, Share2, HelpCircle } from 'lucide-react';
+import { Search, Plus, Dices } from 'lucide-react';
 import { sounds } from '../../utils/audio';
 import confetti from 'canvas-confetti';
 
@@ -28,7 +28,6 @@ export const CardCatalogApp: React.FC = () => {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState<GameCategory>('all');
-  const [showQuickHelp, setShowQuickHelp] = useState(false);
 
   // Combine default library with custom games (custom games override defaults with matching id)
   const allGames = useMemo(() => {
@@ -125,15 +124,15 @@ export const CardCatalogApp: React.FC = () => {
         {/* Top Shelf Compartment: Controls & Action Planks */}
         <div className="w-full bg-gradient-to-b from-[#180b06] via-[#221008] to-[#1a0c06] p-3 sm:p-4 relative">
           {/* Quick action buttons row */}
-          <div className="text-center pb-3 relative">
-            <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-2.5">
+          <div className="pb-3 relative">
+            <div className="grid grid-cols-2 gap-2 sm:gap-2.5 max-w-xl mx-auto">
               <button
                 onClick={handlePickRandomGame}
-                className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-black text-xs sm:text-sm shadow-md flex items-center gap-2 cursor-pointer active:scale-95 transition-all border border-amber-300/40"
+                className="min-h-[44px] px-2.5 sm:px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-black text-xs sm:text-sm shadow-md flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap cursor-pointer active:scale-95 transition-all border border-amber-300/40"
                 title="Kies een willekeurig spel voor vanavond!"
               >
-                <Dices className="w-4 h-4" />
-                <span>Willekeurig Spel Kiezen!</span>
+                <Dices className="w-4 h-4 shrink-0" />
+                <span>Random spel</span>
               </button>
 
               <button
@@ -142,42 +141,13 @@ export const CardCatalogApp: React.FC = () => {
                   setEditingGame(null);
                   setIsAddModalOpen(true);
                 }}
-                className="px-4 py-2 rounded-xl bg-[#2e160c] hover:bg-[#3d1e10] border border-amber-600/50 text-amber-200 hover:text-white font-bold text-xs sm:text-sm shadow-md flex items-center gap-2 cursor-pointer active:scale-95 transition-all"
+                className="min-h-[44px] px-2.5 sm:px-4 py-2 rounded-xl bg-[#2e160c] hover:bg-[#3d1e10] border border-amber-600/50 text-amber-200 hover:text-white font-bold text-xs sm:text-sm shadow-md flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap cursor-pointer active:scale-95 transition-all"
               >
-                <Plus className="w-4 h-4 text-amber-400" />
-                <span>Nieuw Spel Toevoegen</span>
-              </button>
-
-              <button
-                onClick={() => setShowQuickHelp(!showQuickHelp)}
-                className="p-2 rounded-xl bg-[#2b140a] border border-amber-700/40 text-amber-300 hover:text-white text-xs shadow-2xs cursor-pointer"
-                title="Informatie"
-              >
-                <HelpCircle className="w-4 h-4" />
+                <Plus className="w-4 h-4 text-amber-400 shrink-0" />
+                <span>Spel toevoegen</span>
               </button>
             </div>
           </div>
-
-          {/* Info Callout when toggled */}
-          {showQuickHelp && (
-            <div className="mb-3 p-3.5 rounded-2xl bg-[#31180e] border border-amber-600/50 text-amber-100 text-xs sm:text-sm space-y-1.5 shadow-inner">
-              <p className="font-bold flex items-center gap-2 text-amber-300">
-                <span>ℹ️</span> Hoe werkt de Bibliotheek?
-              </p>
-              <p>
-                • Klik op een willekeurig boek op de houten plank om de regels, kaartbetekenissen en benodigdheden te bekijken.
-              </p>
-              <p>
-                • Gebruik de knop <strong>Aanpassen</strong> in het spelvenster om regels of kaartbetekenissen aan te passen.
-              </p>
-              <p>
-                • Gebruik de knop <strong>Delen</strong> in het spelvenster om de regels direct in je vriendengroep te delen.
-              </p>
-              <p>
-                • Via <strong>Nieuw Spel Toevoegen</strong> kun je zelfgemaakte spellen van jullie vriendengroep opslaan in deze applet.
-              </p>
-            </div>
-          )}
 
           {/* Search Bar & Filter Controls on the Wooden Shelf */}
           <div className="bg-[#140804]/90 backdrop-blur-md rounded-2xl p-2.5 sm:p-3 shadow-inner border border-amber-900/50 space-y-2.5">

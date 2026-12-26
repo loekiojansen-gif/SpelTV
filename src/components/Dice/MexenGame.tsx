@@ -1,19 +1,18 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { sounds } from '../../utils/audio';
 import {
   Dices,
-  RotateCcw,
   Eye,
   Lock,
   Unlock,
-  Sparkles,
   HelpCircle,
   Users,
-  Plus,
-  Flame,
   ChevronRight,
+  Trash2,
 } from 'lucide-react';
 import { PlayerPickerDropdown } from '../MiiMaker/PlayerPickerDropdown';
+import { useSharedPlayers } from '../Shared/hooks';
+import { PlayerBadge, useAvatarLookup } from '../Shared/PlayerRoster';
 
 interface MexPlayer {
   id: string;
@@ -31,13 +30,32 @@ export function MexenGame() {
   const [maxRolls, setMaxRolls] = useState<number>(3); // 1, 2, or 3
   const [showRulesModal, setShowRulesModal] = useState<boolean>(false);
 
-  // Optional party players & lives
-  const [players, setPlayers] = useState<MexPlayer[]>([
-    { id: 'p1', name: 'Speler 1', lives: 6 },
-    { id: 'p2', name: 'Speler 2', lives: 6 },
-  ]);
+  const [sharedPlayers] = useSharedPlayers();
+  const getAvatar = useAvatarLookup();
+
+  // Optional party players & lives (initialiseer automatisch vanuit Spelers vanavond als die bestaan)
+  const [players, setPlayers] = useState<MexPlayer[]>(() => {
+    if (sharedPlayers.length > 0) {
+      return sharedPlayers.map((name, idx) => ({ id: `mex-init-${idx}`, name, lives: 6 }));
+    }
+    return [
+      { id: 'p1', name: 'Speler 1', lives: 6 },
+      { id: 'p2', name: 'Speler 2', lives: 6 },
+    ];
+  });
   const [activePlayerIdx, setActivePlayerIdx] = useState<number>(0);
   const [newPlayerName, setNewPlayerName] = useState<string>('');
+
+  useEffect(() => {
+    if (sharedPlayers.length === 0) return;
+    const isDefault =
+      players.length === 2 &&
+      players[0].name === 'Speler 1' &&
+      players[1].name === 'Speler 2' &&
+      players.every(p => p.lives === 6);
+    if (!isDefault) return;
+    setPlayers(sharedPlayers.map((name, idx) => ({ id: `mex-sync-${idx}`, name, lives: 6 })));
+  }, [sharedPlayers, players]);
 
   const rollingIntervalRef = useRef<number | null>(null);
 
@@ -156,6 +174,20 @@ export function MexenGame() {
     setPlayers(prev => [...prev, { id: `mex-p-${Date.now()}`, name: trimmed, lives: 6 }]);
     if (customName === undefined) setNewPlayerName('');
     sounds.playTick(700);
+  };
+
+  const handleLoadSharedPlayers = () => {
+    if (sharedPlayers.length === 0) return;
+    setPlayers(sharedPlayers.map((name, idx) => ({ id: `mex-load-${idx}-${Date.now()}`, name, lives: 6 })));
+    setActivePlayerIdx(0);
+    sounds.playTick(750);
+  };
+
+  const handleRemovePlayer = (idx: number) => {
+    if (players.length <= 1) return;
+    setPlayers(prev => prev.filter((_, i) => i !== idx));
+    setActivePlayerIdx(prev => (prev >= players.length - 1 ? 0 : prev));
+    sounds.playTick(450);
   };
 
   const renderPipsForFace = (val: number) => {
@@ -434,18 +466,29 @@ export function MexenGame() {
 
       {/* SPELERS & LEVENS (OPTIONEEL) - Casino Brown & Gold */}
       <div className="w-full rounded-3xl p-3.5 sm:p-4 bg-[#180e08]/90 border-2 border-amber-500/50 shadow-xl text-amber-100">
-        <div className="flex items-center justify-between mb-2">
+        <div className="flex items-center justify-between mb-2 flex-wrap gap-1.5">
           <div className="flex items-center gap-1.5">
             <Users className="w-4 h-4 text-amber-400" />
             <h4 className="font-black text-white text-xs sm:text-sm">
-              Spelers & Levens (6 per persoon)
+              Spelers &amp; Levens (6 per persoon)
             </h4>
           </div>
-          {players.length > 0 && (
-            <span className="text-[10px] font-bold text-amber-300 bg-amber-900/80 border border-amber-600/40 px-2 py-0.5 rounded-full">
-              Beurt: {players[activePlayerIdx]?.name || 'Niemand'}
-            </span>
-          )}
+          <div className="flex items-center gap-1.5">
+            {sharedPlayers.length > 0 && (
+              <button
+                type="button"
+                onClick={handleLoadSharedPlayers}
+                className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-400/50 cursor-pointer"
+              >
+                Laad Spelers ({sharedPlayers.length})
+              </button>
+            )}
+            {players.length > 0 && (
+              <span className="text-[10px] font-bold text-amber-300 bg-amber-900/80 border border-amber-600/40 px-2 py-0.5 rounded-full">
+                Beurt: {players[activePlayerIdx]?.name || 'Niemand'}
+              </span>
+            )}
+          </div>
         </div>
 
         <form onSubmit={handleAddPlayer} className="flex flex-wrap items-center gap-1.5 mb-2.5">
@@ -454,7 +497,7 @@ export function MexenGame() {
             value={newPlayerName}
             onChange={e => setNewPlayerName(e.target.value)}
             placeholder="Voeg speler toe..."
-            className="flex-1 min-w-[130px] px-3 py-1.5 text-xs font-bold bg-[#2a170d] text-amber-100 placeholder-amber-400/50 rounded-xl border border-amber-600/40 outline-none"
+            className="flex-1 min-w-[130px] px-3 py-1.5 text-xs font-bold rounded-xl border border-amber-600/40 outline-none"
           />
           <button
             type="submit"
@@ -483,17 +526,18 @@ export function MexenGame() {
                   : 'bg-[#2a170d]/80 border-amber-800/40 text-amber-200'
               }`}
             >
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-black">{p.name}</span>
+              <div className="flex items-center gap-2 min-w-0">
+                <PlayerBadge name={p.name} avatar={getAvatar(p.name)} size={22} />
+                <span className="text-xs font-black truncate">{p.name}</span>
                 {idx === activePlayerIdx && (
-                  <span className="text-[9px] font-black uppercase text-amber-200 bg-amber-800/80 border border-amber-500/40 px-1.5 py-0.2 rounded-md">
+                  <span className="text-[9px] font-black uppercase text-amber-200 bg-amber-800/80 border border-amber-500/40 px-1.5 py-0.2 rounded-md shrink-0">
                     Aan beurt
                   </span>
                 )}
               </div>
 
               {/* Lives dots */}
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5 shrink-0">
                 <div className="flex gap-1">
                   {Array.from({ length: 6 }).map((_, lIdx) => (
                     <span
@@ -512,6 +556,16 @@ export function MexenGame() {
                 >
                   -1 Leven
                 </button>
+                {players.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => handleRemovePlayer(idx)}
+                    className="p-1 text-amber-400/50 hover:text-rose-400 cursor-pointer"
+                    title="Verwijder speler"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
             </div>
           ))}

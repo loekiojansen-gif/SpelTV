@@ -37,4 +37,5 @@ export const CHANNEL_META: Partial<Record<SubAppId, ChannelMeta>> = {
   NOOIT: { kind: 'Drankspel', players: '3+', duration: '10–30 min', accent: '#0d9488' },
   GOUDMIJNEN: { kind: 'Drankspel', players: '2+', duration: '10–20 min', accent: '#d97706' },
   SPECTRUM: { kind: 'Teamspel', players: '2+', duration: '15–25 min', accent: '#0284c7' },
+  WIE_BEN_IK: { kind: 'Raadspel', players: '2+', duration: '10–20 min', accent: '#f59e0b' },
 };

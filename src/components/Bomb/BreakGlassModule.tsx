@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { sounds } from '../../utils/audio';
-import { AlertOctagon, ShieldAlert, Sparkles } from 'lucide-react';
+import { AlertOctagon, ShieldAlert } from 'lucide-react';
 
 interface Props {
   onComplete: () => void;

@@ -25,7 +25,6 @@ import {
   ChannelVisual,
 } from './ChannelVisual';
 import { ChannelPreview, CHANNEL_ART_BASE_WIDTH } from './ChannelPreview';
-import { CHANNEL_META } from './channelMeta';
 
 interface WiiChannelGridProps {
   onSelectApp: (app: SubAppId) => void;
@@ -505,7 +504,6 @@ export function WiiChannelGrid({
               channelId={channelId}
               pubGolfActive={pubGolfActive}
               slabakkenActive={slabakkenActive}
-              onTapNoise={handleNoiseTap}
             />
           </div>
           <div className="party-channel-sheen" />
@@ -579,8 +577,8 @@ export function WiiChannelGrid({
               />
             </svg>
 
-            {/* Centraal SPEL TV logo direct op de plank (ietsje hoger geplaatst) */}
-            <div className="absolute inset-0 px-5 sm:px-8 max-w-lg mx-auto flex items-center justify-center pointer-events-none">
+            {/* Centraal SPEL TV logo */}
+            <div className="absolute inset-0 px-3 sm:px-6 max-w-5xl mx-auto flex items-center justify-center pointer-events-none">
               <div className="flex items-center gap-2 translate-y-[-8px] sm:translate-y-[-10px]">
                 <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-gradient-to-b from-[#38bdf8] to-[#0284c7] text-white flex items-center justify-center shadow-md">
                   <Tv className="w-4 h-4 stroke-[2.6]" />
